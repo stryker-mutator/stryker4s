@@ -40,7 +40,7 @@ object Dependencies {
 
     val hocon = "1.4.10"
 
-    val mill = "1.3.1"
+    val mill = "1.4.0"
 
     val mutationTestingElements = "3.9.0"
 
@@ -52,7 +52,7 @@ object Dependencies {
 
     val slf4j = "2.0.20"
 
-    val sttp = "4.1.3"
+    val sttp = "4.1.4"
 
     val testInterface = "1.0"
 
