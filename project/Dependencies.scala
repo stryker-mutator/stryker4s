@@ -40,7 +40,7 @@ object Dependencies {
 
     val hocon = "1.4.10"
 
-    val mill = "1.4.0"
+    val mill = "1.4.1"
 
     val mutationTestingElements = "3.9.0"
 
