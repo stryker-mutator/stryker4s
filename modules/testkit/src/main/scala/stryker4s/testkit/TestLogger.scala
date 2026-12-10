@@ -3,11 +3,13 @@ package stryker4s.testkit
 import fansi.Str
 import stryker4s.log.{Level, Logger}
 
-import scala.collection.mutable.Buffer
+import java.util.concurrent.atomic.AtomicReference
 
 protected[testkit] class TestLogger(printLogs: Boolean) extends Logger {
 
-  private val events = Buffer.empty[(Level, String)]
+  /** Atomic, because code under test may log from several threads at once (e.g. `parTraverse`) */
+  private val eventsRef = new AtomicReference(Vector.empty[(Level, String)])
+  private def events: Vector[(Level, String)] = eventsRef.get()
 
   def findEvent(msg: String): Option[(Level, String)] = events.find(_._2.contains(msg))
 
@@ -16,7 +18,7 @@ protected[testkit] class TestLogger(printLogs: Boolean) extends Logger {
     Str(event).plainText.contains(Str(msg).plainText)
   }
 
-  def clear(): Unit = events.clear()
+  def clear(): Unit = eventsRef.set(Vector.empty)
 
   override def log(level: Level, msg: => String): Unit = addToLogs(level, msg)
 
@@ -28,8 +30,9 @@ protected[testkit] class TestLogger(printLogs: Boolean) extends Logger {
   }
 
   private def addToLogs(level: Level, msg: => String): Unit = {
-    if (printLogs) { printLog(level, msg) }
-    events.append((level, msg))
+    val message = msg
+    if (printLogs) printLog(level, message)
+    val _ = eventsRef.getAndUpdate(_ :+ ((level, message)))
   }
 
   private def printLog(level: Level, msg: => String): Unit = {
