@@ -724,6 +724,32 @@ class MutantMatcherTest extends Stryker4sSuite {
   }
 
   test(
+    "matchConditionalExpression should not mutate a placeholder condition that is the anonymous function parameter"
+  ) {
+    // The placeholder is the parameter of the function around the `if`, replacing it would remove the function
+    val trees = List(
+      "xs.map(if (_) 1 else 2)",
+      "xs.map(if (_: Boolean) 1 else 2)",
+      "xs.map(while (_) println())",
+      "xs.map(do println() while (_))"
+    ).map(_.parseTerm)
+
+    trees.foreach { tree =>
+      assertEquals(tree.collect(sut.matchConditionalExpression), Nil, tree.text)
+    }
+  }
+
+  test("matchConditionalExpression should mutate a condition with a placeholder of its own anonymous function") {
+    val mutatorName = "ConditionalExpression"
+    val tree = "xs.map(x => if (ys.exists(_ > x)) 1 else 2)".parseTerm
+
+    val found = tree.collect(sut.matchConditionalExpression).map(_(PlaceableTree(tree)))
+
+    assertEquals(found.flatMap(_.toSeq).flatMap(_.toVector).length, 2)
+    expectMutations(found, "ys.exists(_ > x)".parseTerm, Lit.Boolean(true), Lit.Boolean(false))(mutatorName)
+  }
+
+  test(
     "no function name matching should mutate conditional statements that have a literal boolean as condition only once"
   ) {
     val mutatorName = "BooleanLiteral"
