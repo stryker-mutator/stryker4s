@@ -7,6 +7,9 @@ on:
       - master
       - test/**
 
+permissions:
+  contents: read
+
 jobs:
   core:
     runs-on: ubuntu-latest

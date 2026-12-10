@@ -7,6 +7,9 @@ on:
   pull_request:
     types: [synchronize, opened, reopened]
 
+permissions:
+  contents: read
+
 jobs:
   test:
     name: Test on JDK ${{matrix.java-version}} (${{matrix.os}})
