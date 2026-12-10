@@ -22,3 +22,11 @@ final case class RegexParseError(pattern: String, message: String) extends Ignor
 final case class NoRegexMutationsFound(pattern: String) extends IgnoredMutationReason {
   def explanation: String = s"No mutations found in this regular expression: '$pattern'"
 }
+
+/** The statement is closed by an `end` marker, and there is no parent term to place the mutation switch on instead.
+  * Replacing the statement itself would leave the marker misaligned.
+  */
+case object ClosedByEndMarker extends IgnoredMutationReason {
+  def explanation: String =
+    "This statement is closed by an `end` marker, so a mutation switch can not be placed on it"
+}

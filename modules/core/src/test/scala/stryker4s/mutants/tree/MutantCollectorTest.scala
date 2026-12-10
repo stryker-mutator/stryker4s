@@ -5,7 +5,7 @@ import cats.syntax.either.*
 import cats.syntax.option.*
 import mutationtesting.{Location, Position}
 import stryker4s.config.Config
-import stryker4s.model.{MutantMetadata, MutatedCode, PlaceableTree}
+import stryker4s.model.{ClosedByEndMarker, IgnoredMutationReason, MutantMetadata, MutatedCode, PlaceableTree}
 import stryker4s.mutants.findmutants.{MutantMatcher, MutantMatcherImpl}
 import stryker4s.mutants.{TreeTraverser, TreeTraverserImpl}
 import stryker4s.testkit.{LogMatchers, Stryker4sSuite}
@@ -46,7 +46,8 @@ class MutantCollectorTest extends Stryker4sSuite with LogMatchers {
   class TraverserStub(
       termToMatch: Term
   ) extends TreeTraverser {
-    override def canPlace(currentTree: Tree): Option[Term] = termToMatch.some
+    override def canPlace(currentTree: Tree): Option[Either[(Term, IgnoredMutationReason), Term]] =
+      termToMatch.asRight.some
   }
 
   implicit val config: Config = Config.default
@@ -59,6 +60,26 @@ class MutantCollectorTest extends Stryker4sSuite with LogMatchers {
     val (ignored, found) = sut(tree)
     assertEquals(ignored, Vector.empty)
     assertEquals(found.size, 1)
+  }
+
+  test("apply should ignore instead of drop mutations that have nowhere to place a mutation switch") {
+    implicit val dialect: Dialect = dialects.Scala3
+    // The `if` is a statement of the template body, closed by an `end` marker, so there is no term to place on
+    val tree = """object Foo:
+                 |  if xs.isEmpty then println("empty")
+                 |  end if
+                 |""".stripMargin.parse[Source].get
+
+    val sut = new MutantCollector(new TreeTraverserImpl(), new MutantMatcherImpl())
+
+    val (ignored, found) = sut(tree)
+    assertEquals(found, Map.empty[PlaceableTree, Mutations])
+    assertEquals(ignored.map(_._2).distinct, Vector(ClosedByEndMarker: IgnoredMutationReason))
+    assertSameElements(
+      ignored.map(_._1.metadata.mutatorName),
+      // `xs.isEmpty` -> `xs.nonEmpty`, `""` and the two conditional mutations of the `if`
+      Vector("MethodExpression", "StringLiteral", "ConditionalExpression", "ConditionalExpression")
+    )
   }
 
 }

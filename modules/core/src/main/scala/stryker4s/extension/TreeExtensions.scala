@@ -7,18 +7,9 @@ import mutationtesting.cats.*
 
 import scala.annotation.tailrec
 import scala.meta.*
-import scala.reflect.ClassTag
+import scala.meta.classifiers.Classifier
 
 object TreeExtensions {
-
-  /** Searches up the tree for the closest parent of type `T`, if any. */
-  @tailrec
-  private def parentOfType[T <: Tree](tree: Tree)(implicit classTag: ClassTag[T]): Option[T] =
-    tree.parent match {
-      case Some(value: T)   => value.some
-      case Some(otherValue) => parentOfType(otherValue)
-      case _                => none
-    }
 
   implicit final class PrintExtension(val thisTree: Tree) extends AnyVal {
 
@@ -32,16 +23,17 @@ object TreeExtensions {
 
   implicit final class FindExtension(val thisTree: Tree) extends AnyVal {
 
-    /** Searches for the given statement in the tree
+    /** Finds the given tree in the traversal
       *
       * @param toFind
-      *   Statement to find
+      *   The tree to find
       * @return
-      *   A <code>Some(Tree)</code> if the statement has been found, otherwise None
+      *   Some if found, None otherwise
       */
-    final def find[T <: Tree](toFind: T)(implicit classTag: ClassTag[T]): Option[T] =
+    final def find[U <: Tree](toFind: U): Option[U] =
       thisTree.dfsCollectFirst {
-        case found: T if found === toFind => found
+        // The cast is safe because `treeEq` only equates trees of the same class
+        case found if found === toFind => found.asInstanceOf[U]
       }
 
   }
@@ -69,11 +61,14 @@ object TreeExtensions {
 
   implicit final class TreeIsInExtension(val thisTree: Tree) extends AnyVal {
 
-    /** Returns if a tree is contained in a tree of type `[T]`. Recursively going up the tree until an annotation is
-      * found.
+    /** Recursively checks if this tree is contained in a matching parent.
       */
-    final def isIn[T <: Tree](implicit classTag: ClassTag[T]): Boolean =
-      parentOfType[T](thisTree).isDefined
+    @tailrec
+    final def isIn[U](implicit c: Classifier[Tree, U]): Boolean =
+      thisTree.parent match {
+        case Some(parent) => c(parent) || parent.isIn[U]
+        case None         => false
+      }
   }
 
   implicit final class AncestorsExtension(val thisTree: Tree) extends AnyVal {
