@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.1.2](https://github.com/stryker-mutator/stryker4s/compare/v1.1.1...v1.1.2) (2026-12-11)
+
+
+### Bug Fixes
+
+* don't mutate placeholders for if-statements ([#2237](https://github.com/stryker-mutator/stryker4s/issues/2237)) ([347fef6](https://github.com/stryker-mutator/stryker4s/commit/347fef6b73c6187b67960ec6992ef5c4a000d5d8))
+* print mutation switches with correct scala dialect ([#2204](https://github.com/stryker-mutator/stryker4s/issues/2204)) ([460035f](https://github.com/stryker-mutator/stryker4s/commit/460035f0e60c125ea5980529a57f33b92098ca17))
+* **report:** continue to report when one reporter stops with an error ([#2209](https://github.com/stryker-mutator/stryker4s/issues/2209)) ([7b66841](https://github.com/stryker-mutator/stryker4s/commit/7b66841073aacd7a1fceabf5c69c530572f13cfd))
+* **sbt:** report compiler errors that can not be linked to a mutant ([#2238](https://github.com/stryker-mutator/stryker4s/issues/2238)) ([eef4f6a](https://github.com/stryker-mutator/stryker4s/commit/eef4f6a3b14f1abfaac71cf9474db1b0d95ebccd))
+* **scala-3:** do not place mutation switches on statements closed by end markers ([#2236](https://github.com/stryker-mutator/stryker4s/issues/2236)) ([fa56eb8](https://github.com/stryker-mutator/stryker4s/commit/fa56eb8843f89de0f29847d7ea091a81054a2b6c)), closes [#2134](https://github.com/stryker-mutator/stryker4s/issues/2134)
+* use correct 3.9 dialect for 3.9 configuration ([#2202](https://github.com/stryker-mutator/stryker4s/issues/2202)) ([30c6555](https://github.com/stryker-mutator/stryker4s/commit/30c6555ef5149e4c2f4db7f46c6474b385598e48))
+
 ## [1.1.1](https://github.com/stryker-mutator/stryker4s/compare/v1.1.0...v1.1.1) (2026-07-30)
 
 
