@@ -25,6 +25,15 @@ final case class TestSetupFailedException(message: String) extends Stryker4sExce
 
 final case class MutationRunFailedException(message: String) extends Stryker4sException(message)
 
+/** The compiler failed with errors that have no source position, so they can not be linked to a mutant to roll back.
+  */
+final case class UnlinkedCompilerErrorsException(errs: NonEmptyList[String])
+    extends Stryker4sException(
+      "The mutated sources do not compile, and can not be recovered from. As a work-around, exclude the file from 'mutate' in your Stryker4s configuration. Compiler errors:\n"
+        + errs.mkString_("\n")
+    )
+    with NoStackTrace
+
 final case class UnableToFixCompilerErrorsException(errs: NonEmptyList[CompilerErrMsg])
     extends Stryker4sException(
       "Unable to remove non-compiling mutants in the mutated files. As a work-around you can exclude them in the stryker.conf. Please report this issue at https://github.com/stryker-mutator/stryker4s/issues\n"
