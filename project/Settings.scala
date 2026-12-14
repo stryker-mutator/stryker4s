@@ -108,7 +108,12 @@ object Settings {
     ),
     libraryDependencies ++= Seq(Dependencies.scalapbRuntime, Dependencies.test.munit % Test),
     // Disable warnings for discarded non-Unit value results, as they are used in the generated code
-    Compile / tpolecatExcludeOptions += ScalacOptions.warnValueDiscard
+    Compile / tpolecatExcludeOptions ++= Set(
+      ScalacOptions.privateWarnUnusedParams,
+      ScalacOptions.warnUnusedExplicits,
+      ScalacOptions.warnUnusedParams,
+      ScalacOptions.warnValueDiscard
+    )
   )
 
   lazy val apiSettings: Seq[Setting[?]] = Seq(
