@@ -4,4 +4,4 @@ addSbtPlugin("org.typelevel" % "sbt-tpolecat" % "0.5.7")
 
 // Protobuf plugin and its dependencies
 addSbtPlugin("com.thesamet" % "sbt-protoc" % "1.1.0")
-libraryDependencies += "com.thesamet.scalapb" %% "compilerplugin" % "1.0.0-alpha.8"
+libraryDependencies += "com.thesamet.scalapb" %% "compilerplugin" % "1.0.0"
