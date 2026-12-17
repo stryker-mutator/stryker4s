@@ -2,7 +2,7 @@ ThisBuild / scalaVersion := "3.9.0"
 
 lazy val app = (project in file("app"))
   .settings(
-    libraryDependencies += "org.scalameta" %% "munit" % "1.3.6" % Test,
+    libraryDependencies += "org.scalameta" %% "munit" % "1.3.7" % Test,
     strykerDebugLogTestRunnerStdout := true,
     stryker / logLevel := Level.Debug,
     strykerThresholdsBreak := 50
