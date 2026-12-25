@@ -5,7 +5,14 @@ import cats.syntax.either.*
 import cats.syntax.option.*
 import mutationtesting.{Location, Position}
 import stryker4s.config.Config
-import stryker4s.model.{ClosedByEndMarker, IgnoredMutationReason, MutantMetadata, MutatedCode, PlaceableTree}
+import stryker4s.model.{
+  ClosedByEndMarker,
+  IgnoredMutationReason,
+  MutantMetadata,
+  MutatedCode,
+  MutationSwitchTooLarge,
+  PlaceableTree
+}
 import stryker4s.mutants.findmutants.{MutantMatcher, MutantMatcherImpl}
 import stryker4s.mutants.{TreeTraverser, TreeTraverserImpl}
 import stryker4s.testkit.{LogMatchers, Stryker4sSuite}
@@ -80,6 +87,23 @@ class MutantCollectorTest extends Stryker4sSuite with LogMatchers {
       // `xs.isEmpty` -> `xs.nonEmpty`, `""` and the two conditional mutations of the `if`
       Vector("MethodExpression", "StringLiteral", "ConditionalExpression", "ConditionalExpression")
     )
+  }
+
+  test("apply should ignore the mutants beyond what one mutation switch can hold") {
+    // Every literal has a mutant, and every mutant repeats the whole `Seq` in the switch
+    val literals = (1 to 1000).map(i => "\"name" + i + "\"").mkString(", ")
+    val tree = s"object Table { val names = Seq($literals) }".parseStat
+
+    val sut = new MutantCollector(new TreeTraverserImpl(), new MutantMatcherImpl())
+
+    val (ignored, found) = sut(tree)
+    val (placement, mutations) = found.loneElement
+    assertEquals(placement.tree.syntax, s"Seq($literals)")
+    // The `Seq` is 1003 nodes, so the budget holds it 7 times: the original and 6 mutants
+    assertEquals(mutations.length, 6)
+    assertEquals(mutations.map(_.metadata.replacement).toVector.take(2), Vector("\"\"", "\"\""))
+    assertEquals(ignored.length, 994)
+    assertEquals(ignored.map(_._2).distinct, Vector(MutationSwitchTooLarge: IgnoredMutationReason))
   }
 
 }
