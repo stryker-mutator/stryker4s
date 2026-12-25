@@ -90,7 +90,8 @@ class ProcessTestRunner(testProcess: TestRunnerConnection) extends TestRunner {
           CoverageReport(firstRun.coverageTestNameMap),
           CoverageReport(secondRun.coverageTestNameMap),
           averageDuration,
-          firstRun.coverageTestNameMap.testFiles.values.toSeq
+          firstRun.coverageTestNameMap.testFiles.values.toSeq,
+          (firstRun.failedTests ++ secondRun.failedTests).distinct
         )
       case x => throw new MatchError(x)
     }

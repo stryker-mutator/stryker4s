@@ -15,6 +15,7 @@ import stryker4s.files.FileResolver
 import stryker4s.log.Logger
 import stryker4s.model.*
 import stryker4s.report.{MutantTestedEvent, Reporter}
+import stryker4s.testrunner.api.FailedTestDefinition
 
 import java.nio
 import scala.collection.immutable.SortedMap
@@ -224,13 +225,25 @@ class MutantRunner(
         if (!result.isSuccessful)
           IO.raiseError(
             InitialTestRunFailedException(
-              "Initial test run failed. Please make sure your tests pass before running Stryker4s."
+              "Initial test run failed. Please make sure your tests pass before running Stryker4s." +
+                failedTestsText(result.failedTests)
             )
           )
         else
           IO(log.info("Initial test run succeeded! Testing mutants...")).as(result)
       }
   }
+
+  /** The failed tests of an initial test run, each with the first line of its failure */
+  private def failedTestsText(failedTests: Seq[FailedTestDefinition]): String =
+    if (failedTests.isEmpty) ""
+    else
+      failedTests
+        .map { test =>
+          val reason = test.message.flatMap(_.split('\n').headOption).fold("")(line => s": $line")
+          s"\n  ${test.fullyQualifiedName} ${test.name}$reason"
+        }
+        .mkString(s"\n${failedTests.size} test(s) failed:", "", "")
 
   private def staticMutant(mutant: MutantWithId): MutantResult = mutant
     .toMutantResult(
