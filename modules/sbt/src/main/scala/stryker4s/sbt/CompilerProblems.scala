@@ -2,7 +2,7 @@ package stryker4s.sbt
 
 import cats.syntax.alternative.*
 import cats.syntax.either.*
-import sbt.{given, *}
+import sbt.*
 import stryker4s.model.CompilerErrMsg
 
 import java.io.File as JFile
