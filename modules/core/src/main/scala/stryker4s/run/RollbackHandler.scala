@@ -59,8 +59,8 @@ object RollbackHandler {
             s"Removing ${errors.size} mutants with compile errors from ${mutatedFile.fileOrigin}: ${errors
                 .mkString_("'", "', '", "'")}"
           )
-          val treeWithoutErrors = parsed.transform(instrumenter.attemptRemoveMutant(errors))
           val (errorsWithoutIds, compileErrorMutantIds) = instrumenter.mutantIdsForCompileErrors(parsed, errors)
+          val treeWithoutErrors = parsed.transform(instrumenter.removeMutants(compileErrorMutantIds.keySet))
 
           // Split into mutants that have a compile error and mutants that don't
           val splitMutantsWithErrors = mutatedFile.mutants

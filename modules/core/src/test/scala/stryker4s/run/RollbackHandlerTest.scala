@@ -273,5 +273,69 @@ class RollbackHandlerTest extends Stryker4sIOSuite with LogMatchers {
     assert(!rolledBack.contains("x > 15"), rolledBack)
   }
 
+  test("rollbackFiles should roll back every mutant of a switch when the error is on the switch itself") {
+    val source = """object Foo {
+                   |  def bar(a: Int): Boolean = query(_.size >= a)
+                   |  def baz = x >= 15
+                   |}""".stripMargin.parseSource
+    val inQuery = source.find("_.size >= a".parseTerm).value
+    val other = source.find("x >= 15".parseTerm).value
+    def mutant(id: Int, original: Term, code: String) =
+      MutantWithId(
+        MutantId(id),
+        MutatedCode(code.parseTerm, MutantMetadata(original.text, code, "GreaterThan", original.pos, none))
+      )
+    val path = Path("foo/bar.scala")
+    val instrumenter = new MutantInstrumenter(InstrumenterOptions.testRunner)
+    val mutatedFile = instrumenter.instrumentFile(
+      SourceContext(source, path),
+      Map(
+        PlaceableTree(inQuery) ->
+          NonEmptyVector.of(mutant(0, inQuery, "_.size > a"), mutant(1, inQuery, "_.size <= a")),
+        PlaceableTree(other) -> NonEmptyVector.of(mutant(2, other, "x > 15"))
+      )
+    )
+    val onDisk = mutatedFile.mutatedSourceText[Pure].compile.string
+    // Like a macro that can not take a `match` where the switch was placed: the error is on the switch, in no mutant's case
+    val switchStart = onDisk.indexOf("_root_.stryker4s.activeMutation")
+    val errors = NonEmptyList.of(CompilerErrMsg("Invalid Pattern Matching Term", path.toString, 1, switchStart.some))
+
+    val result = sut.rollbackFiles(errors, Vector(mutatedFile)).value
+
+    assertEquals(
+      result.compileErrors.loneElement._2.map(r => r.id -> r.status),
+      Vector("0" -> MutantStatus.CompileError, "1" -> MutantStatus.CompileError)
+    )
+    val rolledBack = result.newFiles.loneElement
+    assertEquals(rolledBack.mutants.map(_.id), NonEmptyVector.of(MutantId(2)))
+    // The switch is gone: the original statement is back in its place, the other switch stays
+    val rolledBackText = rolledBack.mutatedSourceText[Pure].compile.string
+    assert(rolledBackText.contains("query(_.size >= a)"), rolledBackText)
+    assert(!rolledBackText.contains("_.size > a"), rolledBackText)
+    assert(rolledBackText.contains("x > 15"), rolledBackText)
+  }
+
+  test("rollbackFiles should roll back every mutant of a switch when the error is in its original statement") {
+    rollbackableTree.asserting { tree =>
+      val mutantTree = tree.find("Files.forall(Paths.get(a))".parseTerm).value
+      val mutantMetadata =
+        MutantMetadata(mutantTree.text, "Files.forall(Paths.get(a))", "MethodExpression", mutantTree.pos, none)
+      val mutants = NonEmptyVector.of(MutantWithId(MutantId(1), MutatedCode(mutantTree, mutantMetadata)))
+      val path = Path("bar/baz.scala")
+      val original = tree.find("Files.exists(Paths.get(a))".parseTerm).value
+      val errors = NonEmptyList.of(CompilerErrMsg("error in original", path.toString, 1, original.pos.start.some))
+
+      val result = sut.rollbackFiles(errors, Vector(MutatedFile(path, tree, mutants))).value
+
+      assertEquals(
+        result.compileErrors.loneElement,
+        path -> mutants
+          .map(_.toMutantResult(MutantStatus.CompileError, statusReason = "L1: error in original".some))
+          .toVector
+      )
+      assertEquals(result.newFiles, Seq.empty)
+    }
+  }
+
   def rollbackableTree = FileUtil.getResourceAsString("rollbackTest/RollbackableTree.scala").map(_.parse[Source].get)
 }
