@@ -2,7 +2,6 @@ package stryker4s.sbt
 
 import cats.data.NonEmptyList
 import cats.effect.{Deferred, IO, Resource}
-import cats.syntax.alternative.*
 import cats.syntax.either.*
 import fs2.io.file.Path
 import sbt.Keys.*
@@ -109,24 +108,10 @@ class Stryker4sSbtRunner(
         case Some(Left(cause)) =>
           val rootCauses = getRootCause(cause)
           rootCauses.foreach(t => log.debug(s"Compile failed with ${t.getClass().getName()} root cause: $t"))
-          val (compileErrors, unlinkedErrors) = rootCauses
-            .collect { case e: xsbti.CompileFailed => e }
-            .toList
-            .flatMap(_.problems)
-            .flatMap { e =>
-              val pos = e.position()
-              pos.sourceFile().asScala match {
-                case Some(path) =>
-                  pos.line().asScala.map { line =>
-                    val pathStr = Path.fromNioPath(path.toPath()).relativePath(tmpDir).toString
-                    CompilerErrMsg(e.message(), pathStr, line, pos.offset().asScala.map(_.toInt)).asLeft[String]
-                  }
-                // Errors without a position can not be rolled back
-                case None if e.severity() == xsbti.Severity.Error => Some(e.message().asRight[CompilerErrMsg])
-                case None                                         => None
-              }
-            }
-            .separate
+          val (compileErrors, unlinkedErrors) = CompilerProblems.errors(
+            rootCauses.collect { case e: xsbti.CompileFailed => e }.flatMap(_.problems.toSeq),
+            file => Path.fromNioPath(file.toPath()).relativePath(tmpDir).toString
+          )
 
           if (compileErrors.isEmpty)
             NonEmptyList.fromList(unlinkedErrors).foreach(errs => throw UnlinkedCompilerErrorsException(errs))
