@@ -39,6 +39,7 @@ final case class StrykerMillContext(
     compilerBridge: Option[mill.api.PathRef],
     testRunClasspath: Seq[os.Path],
     forkArgs: Seq[String],
+    forkEnv: Map[String, String],
     testGroups: Seq[TestGroup],
     testRunnerClasspath: Seq[os.Path]
 )
@@ -86,6 +87,7 @@ class Stryker4sMillRunner(
           ctx.javaHome.map(p => new File(p.toString())),
           classpath.map(p => Path.fromNioPath(p.toNIO)),
           ctx.forkArgs,
+          ctx.forkEnv,
           testGroups,
           id,
           sharedTimeout

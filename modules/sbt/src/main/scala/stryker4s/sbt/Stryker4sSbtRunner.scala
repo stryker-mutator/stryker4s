@@ -142,6 +142,8 @@ class Stryker4sSbtRunner(
 
         val javaOpts = extractTaskValue(ctx.targetProject / Test / javaOptions)
 
+        val testEnvVars = extractTaskValue(ctx.targetProject / Test / envVars)
+
         val frameworks = extractTaskValue(ctx.targetProject / Test / loadedTestFrameworks).values.toSeq
         if (frameworks.isEmpty)
           log.warn(
@@ -175,7 +177,7 @@ class Stryker4sSbtRunner(
         val apiTestGroups = TestInterfaceMapper.toApiTestGroups(frameworks, testGroups)
 
         testRunnerIds.map { id =>
-          ProcessTestRunner.create(ctx.javaHome, classpath, javaOpts, apiTestGroups, id, sharedTimeout)
+          ProcessTestRunner.create(ctx.javaHome, classpath, javaOpts, testEnvVars, apiTestGroups, id, sharedTimeout)
         }
       }
     }

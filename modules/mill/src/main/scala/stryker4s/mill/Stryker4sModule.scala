@@ -150,6 +150,7 @@ trait Stryker4sModule extends ScalaModule {
       compilerBridge = scalaCompilerBridge(),
       testRunClasspath = testRunClasspath,
       forkArgs = strykerTestModule.forkArgs(),
+      forkEnv = strykerTestModule.forkEnv(),
       testGroups = testGroups,
       testRunnerClasspath = testRunnerClasspath
     )
