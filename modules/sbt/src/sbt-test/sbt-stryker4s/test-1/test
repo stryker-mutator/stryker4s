@@ -1,1 +1,3 @@
+$ delete target/setup-ran target/cleanup-ran
 > stryker
+$ exists target/cleanup-ran
