@@ -142,7 +142,7 @@ class Stryker4sSbtRunner(
 
         val javaOpts = extractTaskValue(ctx.targetProject / Test / javaOptions)
 
-        val frameworks = extractTaskValue(ctx.targetProject / Test / loadedTestFrameworks).values.toSeq
+        val frameworks = extractTaskValue(ctx.targetProject / Test / loadedTestFrameworks)
         if (frameworks.isEmpty)
           log.warn(
             "No test frameworks found via loadedTestFrameworks. " +
@@ -172,7 +172,10 @@ class Stryker4sSbtRunner(
           (1 to concurrency).map(TestRunnerId(_)).toList
         )
 
-        val apiTestGroups = TestInterfaceMapper.toApiTestGroups(frameworks, testGroups)
+        // Arguments for the test frameworks, like a reporter's or a setting the tests read. Setup and cleanup hooks are
+        // functions in this JVM and can not be passed to the test-runner process
+        val frameworkOptions = extractTaskValue(ctx.targetProject / Test / testOptions)
+        val apiTestGroups = TestInterfaceMapper.toApiTestGroups(frameworks, testGroups, frameworkOptions)
 
         testRunnerIds.map { id =>
           ProcessTestRunner.create(ctx.javaHome, classpath, javaOpts, apiTestGroups, id, sharedTimeout)
@@ -215,7 +218,8 @@ class Stryker4sSbtRunner(
       ) ++ {
         if (config.testFilter.nonEmpty) {
           val testFilter = new TestFilter()
-          Seq(ctx.targetProject / Test / testOptions := Seq(Tests.Filter(testFilter(_))))
+          // Added to, not replacing, the project's own options, so its test framework arguments are kept
+          Seq(ctx.targetProject / Test / testOptions += Tests.Filter(testFilter(_)))
         } else
           Nil
       }

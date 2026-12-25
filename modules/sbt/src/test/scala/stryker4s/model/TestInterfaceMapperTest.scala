@@ -1,6 +1,6 @@
 package stryker4s.model
 
-import sbt.{TestDefinition, Tests}
+import sbt.{TestDefinition, TestFramework, Tests}
 import stryker4s.testkit.Stryker4sSuite
 import stryker4s.testrunner.api.*
 
@@ -36,6 +36,25 @@ class TestInterfaceMapperTest extends Stryker4sSuite {
   private def group(tests: Seq[TestDefinition]): Tests.Group =
     new Tests.Group(name = "group", tests = tests, runPolicy = Tests.InProcess)
 
+  private def loaded(framework: sbt.testing.Framework): Map[TestFramework, sbt.testing.Framework] =
+    Map(new TestFramework(framework.getClass.getName()) -> framework)
+
+  test("passes the test options' arguments for the framework as runner arguments") {
+    val fingerprint = new FakeSubclassFingerprint(module = false, superclass = "munit.Suite", noArgConstructor = true)
+    val framework = new FakeFramework(Array(fingerprint))
+    val testDef = new TestDefinition("com.example.MyTest", fingerprint, false, Array.empty[sbt.testing.Selector])
+    val testOptions = Seq(
+      Tests.Argument(None, List("-oD")),
+      Tests.Argument(Some(new TestFramework(classOf[FakeFramework].getName())), List("-b", "c")),
+      Tests.Argument(Some(new TestFramework("some.OtherFramework")), List("-not-this")),
+      Tests.Filter(_ => true)
+    )
+
+    val result = TestInterfaceMapper.toApiTestGroups(loaded(framework), Seq(group(Seq(testDef))), testOptions)
+
+    assertEquals(result.loneElement.runnerOptions, RunnerOptions(Seq("-oD", "-b", "c")))
+  }
+
   test("maps matching tests into a TestGroup keyed by the framework's class name") {
     val fingerprint = new FakeSubclassFingerprint(module = false, superclass = "munit.Suite", noArgConstructor = true)
     // A second, non-matching fingerprint so that `exists` (not `forall`) is required to assign the test
@@ -50,7 +69,7 @@ class TestInterfaceMapperTest extends Stryker4sSuite {
       Array[sbt.testing.Selector](new sbt.testing.SuiteSelector, new sbt.testing.TestSelector("a test"))
     )
 
-    val result = TestInterfaceMapper.toApiTestGroups(Seq(framework), Seq(group(Seq(testDef))))
+    val result = TestInterfaceMapper.toApiTestGroups(loaded(framework), Seq(group(Seq(testDef))), Nil)
 
     val testGroup = result.loneElement
     assertEquals(testGroup.frameworkClass, classOf[FakeFramework].getName())
@@ -85,7 +104,7 @@ class TestInterfaceMapperTest extends Stryker4sSuite {
       )
     )
 
-    val result = TestInterfaceMapper.toApiTestGroups(Seq(framework), Seq(group(Seq(testDef))))
+    val result = TestInterfaceMapper.toApiTestGroups(loaded(framework), Seq(group(Seq(testDef))), Nil)
 
     assertEquals(
       result.loneElement.taskDefs,
@@ -114,7 +133,7 @@ class TestInterfaceMapperTest extends Stryker4sSuite {
     val framework = new FakeFramework(Array(frameworkFingerprint))
     val testDef = new TestDefinition("x", testFingerprint, false, Array.empty[sbt.testing.Selector])
 
-    val result = TestInterfaceMapper.toApiTestGroups(Seq(framework), Seq(group(Seq(testDef))))
+    val result = TestInterfaceMapper.toApiTestGroups(loaded(framework), Seq(group(Seq(testDef))), Nil)
 
     assertEquals(result, Seq.empty[TestGroup])
   }
@@ -125,7 +144,7 @@ class TestInterfaceMapperTest extends Stryker4sSuite {
     val testDef = new TestDefinition("x", fingerprint, false, Array[sbt.testing.Selector](new UnknownSelector))
 
     val ex = intercept[IllegalArgumentException](
-      TestInterfaceMapper.toApiTestGroups(Seq(framework), Seq(group(Seq(testDef))))
+      TestInterfaceMapper.toApiTestGroups(loaded(framework), Seq(group(Seq(testDef))), Nil)
     )
     assert(ex.getMessage().startsWith("Unknown selector type:"), ex.getMessage())
   }
