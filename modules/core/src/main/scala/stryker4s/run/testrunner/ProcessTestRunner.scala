@@ -106,6 +106,7 @@ object ProcessTestRunner {
       javaHome: Option[File],
       classpath: Seq[Path],
       javaOpts: Seq[String],
+      envVars: Map[String, String],
       testGroups: Seq[TestGroup],
       id: TestRunnerId,
       timeout: Deferred[IO, FiniteDuration]
@@ -114,7 +115,7 @@ object ProcessTestRunner {
       log: Logger
   ): Resource[IO, TestRunner] = {
     // Timeout will be set by timeoutRunner after initialTestRun
-    val innerTestRunner = newProcess(javaHome, classpath, javaOpts, testGroups, id)
+    val innerTestRunner = newProcess(javaHome, classpath, javaOpts, envVars, testGroups, id)
 
     val withTimeout = TestRunner.timeoutRunner(timeout, innerTestRunner)
 
@@ -132,12 +133,13 @@ object ProcessTestRunner {
       javaHome: Option[File],
       classpath: Seq[Path],
       javaOpts: Seq[String],
+      envVars: Map[String, String],
       testGroups: Seq[TestGroup],
       id: TestRunnerId
   )(implicit config: Config, log: Logger): Resource[IO, ProcessTestRunner] =
     for {
       socketAddress <- getSocketAddress(id).toResource
-      _ <- createProcess(javaHome, classpath, javaOpts, socketAddress, id)
+      _ <- createProcess(javaHome, classpath, javaOpts, envVars, socketAddress, id)
       conn <- connectToProcess(socketAddress)
       _ <- setupTestRunner(conn, testGroups).toResource
     } yield new ProcessTestRunner(conn)
@@ -146,6 +148,7 @@ object ProcessTestRunner {
       javaHome: Option[File],
       classpath: Seq[Path],
       javaOpts: Seq[String],
+      envVars: Map[String, String],
       socketAddress: GenSocketAddress,
       id: TestRunnerId
   )(implicit
@@ -183,13 +186,18 @@ object ProcessTestRunner {
         // Argfiles are not supported in Java 8
         else Resource.pure[IO, List[String]](allArgs)
       _ <- IO(log.debug(s"Starting process '$javaBin ${args.mkString(" ")}'")).toResource
-      process <- ProcessResource.fromProcessBuilder(
-        ProcessBuilder(javaBin, args).withWorkingDirectory(config.baseDir),
-        logger
-      )
+      process <- ProcessResource.fromProcessBuilder(testRunnerProcess(javaBin, args, envVars), logger)
       _ <- IO(log.debug(s"Started test-runner process for id $id")).toResource
     } yield process
   }
+
+  /** The test-runner process, started in the project's base directory with the project's test environment variables
+    * added to the inherited environment.
+    */
+  def testRunnerProcess(javaBin: String, args: List[String], envVars: Map[String, String])(implicit
+      config: Config
+  ): ProcessBuilder =
+    ProcessBuilder(javaBin, args).withWorkingDirectory(config.baseDir).withExtraEnv(envVars)
 
   private def args(address: GenSocketAddress)(implicit config: Config): Seq[String] = {
     // The main class of the `stryker4s-testrunner` artifact, which must be on the classpath
