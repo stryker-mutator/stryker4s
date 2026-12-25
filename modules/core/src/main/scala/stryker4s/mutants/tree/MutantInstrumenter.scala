@@ -48,7 +48,7 @@ class MutantInstrumenter(options: InstrumenterOptions)(implicit log: Logger) {
           val cases = mutableCases :+ default
 
           val mutationSwitch = Either
-            .catchNonFatal(buildMatch(cases))
+            .catchNonFatal(liftOutOfInitializer(originalTree, buildMatch(cases)))
             .valueOr { e =>
               log.error(
                 s"Failed to instrument mutants in `${context.path}`. Original statement: [${originalTree.text}]"
@@ -112,6 +112,37 @@ class MutantInstrumenter(options: InstrumenterOptions)(implicit log: Logger) {
 
   def buildMatch(cases: NonEmptyVector[Case]): Term.Match =
     Term.Match.After_4_4_5(options.mutationContext, cases.toList)
+
+  /** A statement in the body of a class, trait, object or package, and the right-hand side of a field defined there,
+    * runs in the initializer: one JVM method for the whole body. A mutation switch repeats its statement once for every
+    * mutant, so a body with many mutated statements, like a list of endpoint definitions, can exceed the JVM's 64 KB
+    * limit on the size of a method ("Method too large"). Such a switch is wrapped in a local method, which the compiler
+    * lifts out into a method of its own, leaving a single call in the initializer:
+    *
+    * {{{
+    * val x: T = { def stryker4sMutationSwitch: T = <mutation switch>; stryker4sMutationSwitch }
+    * }}}
+    *
+    * The local method has the field's declared type, so the switch is typed against the same expected type as the
+    * original right-hand side. Lazy vals are initialized in a method of their own and are left as they are.
+    */
+  private def liftOutOfInitializer(original: Tree, mutationSwitch: Term.Match): Term =
+    initializerStatementType(original).fold[Term](mutationSwitch) { declaredType =>
+      val name = Term.Name("stryker4sMutationSwitch")
+      Term.Block(List(Defn.Def.After_4_7_3(Nil, name, Nil, declaredType, mutationSwitch), name))
+    }
+
+  /** The declared type of the field when `tree` runs in an initializer (`Some(None)` when it has none), or `None`
+    */
+  private def initializerStatementType(tree: Tree): Option[Option[Type]] = tree.parent match {
+    case Some(_: Template.Body)                                                              => Some(None)
+    case Some(v: Defn.Val) if (v.rhs eq tree) && !v.mods.exists(_.is[Mod.Lazy]) && inBody(v) => Some(v.decltpe)
+    case Some(v: Defn.Var) if (v.body eq tree) && inBody(v)                                  => Some(v.decltpe)
+    case _                                                                                   => None
+  }
+
+  private def inBody(definition: Tree): Boolean =
+    definition.parent.exists(p => p.is[Template.Body] || p.is[Pkg.Body] || p.is[Source])
 
   /** Removes any mutants that are in the same range as a compile error
     */

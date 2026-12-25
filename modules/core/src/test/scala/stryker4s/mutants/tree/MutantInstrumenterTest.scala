@@ -166,6 +166,75 @@ class MutantInstrumenterTest extends Stryker4sSuite with TestData with LogMatche
     assert(!splicedText.contains(": _*"), splicedText)
   }
 
+  test("instrumentFile should lift a mutation switch on a field out of the initializer into a local method") {
+    val source = """object Foo {
+      val typed: Boolean = x >= 15
+      var untyped = x >= 16
+      lazy val lzy = x >= 17
+      def method = x >= 18
+    }""".parseSource
+    val context = SourceContext(source, path)
+    val mutants = List(15, 16, 17, 18).map { n =>
+      val statement = source.find(s"x >= $n".parseTerm).value
+      PlaceableTree(statement) -> toMutations(statement, GreaterThan, s"x > $n".parseTerm)
+    }.toMap
+    val sut = new MutantInstrumenter(InstrumenterOptions.sysContext(ActiveMutationContext.envVar))
+
+    val result = sut.instrumentFile(context, mutants)
+
+    val expected = """object Foo {
+      val typed: Boolean = {
+        def stryker4sMutationSwitch: Boolean = _root_.scala.sys.env.get("ACTIVE_MUTATION") match {
+          case Some("0") => x > 15
+          case _ => x >= 15
+        }
+        stryker4sMutationSwitch
+      }
+      var untyped = {
+        def stryker4sMutationSwitch = _root_.scala.sys.env.get("ACTIVE_MUTATION") match {
+          case Some("0") => x > 16
+          case _ => x >= 16
+        }
+        stryker4sMutationSwitch
+      }
+      lazy val lzy = _root_.scala.sys.env.get("ACTIVE_MUTATION") match {
+        case Some("0") => x > 17
+        case _ => x >= 17
+      }
+      def method = _root_.scala.sys.env.get("ACTIVE_MUTATION") match {
+        case Some("0") => x > 18
+        case _ => x >= 18
+      }
+    }""".parseSource
+    assertNoDiff(result.mutatedSource.structure, expected.structure)
+    val splicedText = result.mutatedSourceText[fs2.Pure].compile.string
+    assertNoDiff(splicedText.parseSource.structure, expected.structure)
+  }
+
+  test("instrumentFile should lift a mutation switch on a statement of a class body out of the initializer") {
+    val source = """class Foo { require(x >= 15) }""".parseSource
+    val originalStatement = source.find("require(x >= 15)".parseTerm).value
+    val context = SourceContext(source, path)
+    val mutants = Map(
+      PlaceableTree(originalStatement) ->
+        toMutations(originalStatement, GreaterThan, "require(x > 15)".parseTerm)
+    )
+    val sut = new MutantInstrumenter(InstrumenterOptions.sysContext(ActiveMutationContext.envVar))
+
+    val result = sut.instrumentFile(context, mutants).mutatedSource
+
+    val expected = """class Foo {
+      {
+        def stryker4sMutationSwitch = _root_.scala.sys.env.get("ACTIVE_MUTATION") match {
+          case Some("0") => require(x > 15)
+          case _ => require(x >= 15)
+        }
+        stryker4sMutationSwitch
+      }
+    }""".parseSource
+    assertNoDiff(result.structure, expected.structure)
+  }
+
   test("instrumentFile should apply the correct instrumenter options") {
     val source = """class Foo { def foo = x >= 15 }""".parseSource
     val originalStatement = source.find("x >= 15".parseTerm).value
