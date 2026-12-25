@@ -157,7 +157,7 @@ class MutantRunnerTest extends Stryker4sIOSuite with LogMatchers with TestData {
   }
 
   test("should name the failed tests when the initial test run fails") {
-    val emptyReport = CoverageReport(Map.empty)
+    val emptyReport = CoverageReport(Map.empty[MutantId, Seq[TestFile]])
     val failedTests = Seq(
       FailedTestDefinition("com.example.FooSpec", "adds", Some("expected 2 but got 3\n\tat com.example.FooSpec")),
       FailedTestDefinition("com.example.BarSpec", "connects", None)
