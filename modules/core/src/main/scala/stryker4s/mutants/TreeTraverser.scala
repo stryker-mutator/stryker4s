@@ -2,7 +2,7 @@ package stryker4s.mutants
 
 import cats.syntax.all.*
 import stryker4s.extension.TreeExtensions.TreeIsInExtension
-import stryker4s.model.{ClosedByEndMarker, IgnoredMutationReason}
+import stryker4s.model.{ClosedByEndMarker, IgnoredMutationReason, InlineDefinition}
 import stryker4s.mutation.ParentIsTypeLiteral
 
 import scala.annotation.tailrec
@@ -24,6 +24,9 @@ trait TreeTraverser {
 final class TreeTraverserImpl() extends TreeTraverser {
 
   def canPlace(currentTree: Tree): Option[Either[(Term, IgnoredMutationReason), Term]] = currentTree match {
+    case term: Term if isInlineDefinitionBody(term) => (term -> (InlineDefinition: IgnoredMutationReason)).asLeft.some
+    // Inherits the placement of the inline definition's body
+    case term: Term if isInInlineDefinition(term)                             => none
     case term: Term if canPlaceIn(term.parentOrNoTree, term)                  => term.asRight.some
     case term: Term if isClosedByEndMarker(term) && !hasPlaceableParent(term) =>
       (term -> (ClosedByEndMarker: IgnoredMutationReason)).asLeft.some
@@ -49,6 +52,28 @@ final class TreeTraverserImpl() extends TreeTraverser {
     case _: Term.FunctionTerm | _: Term.ForClause | _: Term.While | _: Term.Do | _: Case => true
     case _: Enumerator.Val | _: Enumerator.Generator | _: Enumerator.CaseGenerator       => true
     case _                                                                               => false
+  }
+
+  /** An `inline` definition's body is expanded at each call site. A mutation switch in it would be expanded there too,
+    * where a macro that only accepts certain trees (a quoted query, for example) is handed a `match` it can not handle,
+    * and the compile errors are at the call sites, not in any mutant
+    */
+  private def isInlineDefinition(tree: Tree): Boolean = tree match {
+    case d: Defn.Def        => d.mods.exists(_.is[Mod.Inline])
+    case d: Defn.Val        => d.mods.exists(_.is[Mod.Inline])
+    case d: Defn.GivenAlias => d.mods.exists(_.is[Mod.Inline])
+    case _                  => false
+  }
+
+  private def isInlineDefinitionBody(term: Term): Boolean = term.parent match {
+    case Some(parent: Tree.WithBody) => isInlineDefinition(parent) && (parent.body eq term)
+    case _                           => false
+  }
+
+  @tailrec
+  private def isInInlineDefinition(tree: Tree): Boolean = tree.parent match {
+    case Some(parent) => isInlineDefinition(parent) || isInInlineDefinition(parent)
+    case None         => false
   }
 
   /** Whether the statement is immediately followed by an `end` marker.

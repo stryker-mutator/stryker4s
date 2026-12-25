@@ -5,7 +5,14 @@ import cats.syntax.either.*
 import cats.syntax.option.*
 import mutationtesting.{Location, Position}
 import stryker4s.config.Config
-import stryker4s.model.{ClosedByEndMarker, IgnoredMutationReason, MutantMetadata, MutatedCode, PlaceableTree}
+import stryker4s.model.{
+  ClosedByEndMarker,
+  IgnoredMutationReason,
+  InlineDefinition,
+  MutantMetadata,
+  MutatedCode,
+  PlaceableTree
+}
 import stryker4s.mutants.findmutants.{MutantMatcher, MutantMatcherImpl}
 import stryker4s.mutants.{TreeTraverser, TreeTraverserImpl}
 import stryker4s.testkit.{LogMatchers, Stryker4sSuite}
@@ -80,6 +87,26 @@ class MutantCollectorTest extends Stryker4sSuite with LogMatchers {
       // `xs.isEmpty` -> `xs.nonEmpty`, `""` and the two conditional mutations of the `if`
       Vector("MethodExpression", "StringLiteral", "ConditionalExpression", "ConditionalExpression")
     )
+  }
+
+  test("apply should ignore the mutations in an inline def and place the ones at its call site") {
+    implicit val dialect: Dialect = dialects.Scala3
+    // A quoted query in an inline def is expanded into the `run` at each call site, so a switch in it would be too
+    val tree = """object Repo:
+                 |  inline def adults = quote(people.filter(p => p.age >= 18))
+                 |  def adultNames = run(adults.map(_.name)).filter(_.nonEmpty)
+                 |""".stripMargin.parse[Source].get
+
+    val sut = new MutantCollector(new TreeTraverserImpl(), new MutantMatcherImpl())
+
+    val (ignored, found) = sut(tree)
+    assertEquals(ignored.map(_._2).distinct, Vector(InlineDefinition: IgnoredMutationReason))
+    assertSameElements(
+      ignored.map(_._1.metadata.mutatorName),
+      // `>=` -> `>`, `<`, `==` and `filter` -> `filterNot`
+      Vector("EqualityOperator", "EqualityOperator", "EqualityOperator", "MethodExpression")
+    )
+    assertEquals(found.keys.map(_.tree.syntax).toList, List("run(adults.map(_.name)).filter(_.nonEmpty)"))
   }
 
 }

@@ -3,7 +3,7 @@ package stryker4s.mutants
 import cats.syntax.option.*
 import munit.Location
 import stryker4s.extension.TreeExtensions.*
-import stryker4s.model.{ClosedByEndMarker, IgnoredMutationReason}
+import stryker4s.model.{ClosedByEndMarker, IgnoredMutationReason, InlineDefinition}
 import stryker4s.testkit.{LogMatchers, Stryker4sSuite}
 
 import scala.meta.*
@@ -97,6 +97,38 @@ class TreeTraverserTest extends Stryker4sSuite with LogMatchers {
 
     // `end foo` closes the definition, not the body, so it stays aligned when the body becomes a mutation switch
     assertCanPlaceOn(code.find("""xs.filter(_ == "a")""".parseTerm).value)
+  }
+
+  test("can not place in an inline def, the mutations in it are ignored") {
+    val code = parseScala3Source("""object Repo:
+                                   |  inline def adults = quote(people.filter(p => p.age >= 18 && p.active))
+                                   |  inline def named(name: String) =
+                                   |    val upper = name.toUpperCase
+                                   |    quote(people.filter(_.name == lift(upper)))
+                                   |  def count = run(adults).size > 0
+                                   |""".stripMargin)
+
+    assertIgnoresOn(code.find("quote(people.filter(p => p.age >= 18 && p.active))".parseTerm).value, InlineDefinition)
+    assertCannotPlaceOn(code.find("p.age >= 18".parseTerm).value)
+    val namedBody = code.dfsCollectFirst { case d: Defn.Def if d.name.value == "named" => d.body }.value
+    assertIgnoresOn(namedBody, InlineDefinition)
+    // The statements of its body are expanded at the call site with it
+    assertCannotPlaceOn(code.find("name.toUpperCase".parseTerm).value)
+    assertCannotPlaceOn(code.find("quote(people.filter(_.name == lift(upper)))".parseTerm).value)
+    // Not inline, so the call site of an inline def is placed on as before
+    assertCanPlaceOn(code.find("run(adults).size > 0".parseTerm).value)
+  }
+
+  test("can not place in an inline val or an inline given") {
+    val code = parseScala3Source("""object Limits:
+                                   |  inline val max = 10 * 2
+                                   |  inline given Ordering[Int] = Ordering.Int.reverse
+                                   |  val min = 1 + 1
+                                   |""".stripMargin)
+
+    assertIgnoresOn(code.find("10 * 2".parseTerm).value, InlineDefinition)
+    assertIgnoresOn(code.find("Ordering.Int.reverse".parseTerm).value, InlineDefinition)
+    assertCanPlaceOn(code.find("1 + 1".parseTerm).value)
   }
 
   test("can not place inside type literals") {
