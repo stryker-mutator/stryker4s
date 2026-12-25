@@ -103,7 +103,10 @@ class SbtTestInterfaceRunner(context: TestProcessContext) extends TestRunner wit
       val td = TestDefinition.of(TestDefinitionId(testDefinitionIds.getAndIncrement()), testNameFromEvent(event))
       stryker4s.coverage.appendDefinitionToActiveTest(td)
       // Named in the report of a failed initial test run
-      if (isFailure(event.status())) failedTestsRef.updateAndGet(_ :+ failedTest(event))
+      if (isFailure(event.status())) {
+        failedTestsRef.updateAndGet(_ :+ failedTest(event))
+        ()
+      }
       status.updateAndGet(old => combineStatus(old, event.status()))
       ()
     }
