@@ -1,20 +1,38 @@
 package stryker4s.model
 
 import sbt.testing.Framework as SbtFramework
-import sbt.{TestDefinition as SbtTestDefinition, TestFramework as SbtTestFramework, Tests}
+import sbt.{TestDefinition as SbtTestDefinition, TestFramework as SbtTestFramework, TestOption, Tests}
 import stryker4s.sbt.PluginCompat
 import stryker4s.testrunner.api.*
 
 object TestInterfaceMapper extends TestInterfaceMapper
 
 trait TestInterfaceMapper {
-  def toApiTestGroups(frameworks: Seq[SbtFramework], sbtTestGroups: Seq[Tests.Group]): Seq[TestGroup] = {
-    val mapped = testMap(frameworks, sbtTestGroups.flatMap(_.tests))
+  def toApiTestGroups(
+      frameworks: Map[SbtTestFramework, SbtFramework],
+      sbtTestGroups: Seq[Tests.Group],
+      testOptions: Seq[TestOption]
+  ): Seq[TestGroup] = {
+    val mapped = testMap(frameworks.values.toSeq, sbtTestGroups.flatMap(_.tests))
     mapped.map { case (framework, tests) =>
       val taskDefs: Seq[TaskDefinition] = tests.map(toTaskDefinition).toSeq
-      TestGroup(framework.getClass.getName(), taskDefs)
+      TestGroup(framework.getClass.getName(), taskDefs, RunnerOptions(arguments(frameworks, framework, testOptions)))
     }.toSeq
   }
+
+  /** The `Tests.Argument`s of `testOptions` for this framework, in order: those without a framework apply to every
+    * framework, as in sbt's own test run
+    */
+  private def arguments(
+      frameworks: Map[SbtTestFramework, SbtFramework],
+      framework: SbtFramework,
+      testOptions: Seq[TestOption]
+  ): Seq[String] =
+    testOptions.flatMap {
+      case Tests.Argument(None, args)                                               => args
+      case Tests.Argument(Some(tf), args) if frameworks.get(tf).contains(framework) => args
+      case _                                                                        => Nil
+    }
 
   /** From https://github.com/sbt/sbt/blob/develop/testing/src/main/scala/sbt/TestFramework.scala
     */

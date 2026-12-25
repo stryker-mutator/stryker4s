@@ -120,6 +120,8 @@ message CoverageTestRunResult {
   bool is_successful = 1;
   CoverageTestNameMap coverage_test_name_map = 3 [(scalapb.field).no_box = true];
   int64 duration = 4 [(scalapb.field).type = "scala.concurrent.duration.FiniteDuration"];
+  // The tests that did not succeed, when the run was not successful
+  repeated FailedTestDefinition failed_tests = 5;
 }
 
 // Which test files cover which mutants.

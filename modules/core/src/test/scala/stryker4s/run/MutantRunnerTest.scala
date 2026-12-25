@@ -10,7 +10,7 @@ import stryker4s.config.Config
 import stryker4s.exception.InitialTestRunFailedException
 import stryker4s.model.*
 import stryker4s.testkit.{FileUtil, LogMatchers, Stryker4sIOSuite}
-import stryker4s.testrunner.api.{CoverageReport, TestFile}
+import stryker4s.testrunner.api.{CoverageReport, FailedTestDefinition, TestFile}
 import stryker4s.testutil.TestData
 import stryker4s.testutil.stubs.{ReporterStub, RollbackHandlerStub, TestFileResolver, TestRunnerStub}
 
@@ -153,6 +153,34 @@ class MutantRunnerTest extends Stryker4sIOSuite with LogMatchers with TestData {
     sut(Vector(mutatedFile))
       .interceptMessage[InitialTestRunFailedException](
         "Initial test run failed. Please make sure your tests pass before running Stryker4s."
+      )
+  }
+
+  test("should name the failed tests when the initial test run fails") {
+    val emptyReport = CoverageReport(Map.empty[MutantId, Seq[TestFile]])
+    val failedTests = Seq(
+      FailedTestDefinition("com.example.FooSpec", "adds", Some("expected 2 but got 3\n\tat com.example.FooSpec")),
+      FailedTestDefinition("com.example.BarSpec", "connects", None)
+    )
+    val testRunner = TestRunnerStub.withResults(
+      InitialTestRunCoverageReport(false, emptyReport, emptyReport, 1.second, Seq.empty, failedTests)
+    )()
+    val file = FileUtil.getResource("scalaFiles/simpleFile.scala")
+    val mutatedFile = MutatedFile(file, "def foo = 4".parseDef, NonEmptyVector.one(createMutant))
+
+    val sut = new MutantRunner(
+      testRunner,
+      new TestFileResolver(Seq.empty),
+      RollbackHandlerStub.alwaysSuccessful(),
+      ReporterStub()
+    )
+
+    sut(Vector(mutatedFile))
+      .interceptMessage[InitialTestRunFailedException](
+        """Initial test run failed. Please make sure your tests pass before running Stryker4s.
+          |2 test(s) failed:
+          |  com.example.FooSpec adds: expected 2 but got 3
+          |  com.example.BarSpec connects""".stripMargin
       )
   }
 

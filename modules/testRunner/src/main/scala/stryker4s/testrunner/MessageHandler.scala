@@ -30,7 +30,7 @@ final class TestRunnerMessageHandler() extends MessageHandler {
             testRunner.initialTestRun()
           }
         }
-        toInitialTestResult(result.status, report, duration)
+        toInitialTestResult(result, report, duration)
       case testContext: TestProcessContext =>
         testRunner = new SbtTestInterfaceRunner(testContext)
         println("Set up testContext")
@@ -42,7 +42,7 @@ final class TestRunnerMessageHandler() extends MessageHandler {
     if (result.status == Status.Success) TestsSuccessful.of(result.testsCompleted)
     else TestsUnsuccessful.of(result.testsCompleted, failedTests = result.failedTests)
 
-  def toInitialTestResult(status: Status, coverage: CoverageTestNameMap, duration: FiniteDuration): Response =
-    CoverageTestRunResult.of(status == Status.Success, coverage, duration)
+  def toInitialTestResult(result: TestRunResult, coverage: CoverageTestNameMap, duration: FiniteDuration): Response =
+    CoverageTestRunResult.of(result.status == Status.Success, coverage, duration, result.failedTests)
 
 }

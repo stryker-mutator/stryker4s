@@ -30,7 +30,7 @@ class SbtTestInterfaceRunner(context: TestProcessContext) extends TestRunner wit
 
     val eventHandler = mutation match {
       case Some(_) => new MutantRunEventHandler(statusRef, testsCompleted, failedTestsRef)
-      case None    => new InitialTestRunEventHandler(statusRef)
+      case None    => new InitialTestRunEventHandler(statusRef, failedTestsRef)
     }
 
     mutation.foreach { case (mutantId, _) => stryker4s.activeMutation = mutantId.value }
@@ -94,11 +94,19 @@ class SbtTestInterfaceRunner(context: TestProcessContext) extends TestRunner wit
     runTasks(testTasks)
   }
 
-  class InitialTestRunEventHandler(status: AtomicReference[Status]) extends EventHandler {
+  class InitialTestRunEventHandler(
+      status: AtomicReference[Status],
+      failedTestsRef: AtomicReference[Seq[FailedTestDefinition]]
+  ) extends EventHandler {
     private val testDefinitionIds = new AtomicInteger(0)
     override def handle(event: Event) = {
       val td = TestDefinition.of(TestDefinitionId(testDefinitionIds.getAndIncrement()), testNameFromEvent(event))
       stryker4s.coverage.appendDefinitionToActiveTest(td)
+      // Named in the report of a failed initial test run
+      if (isFailure(event.status())) {
+        failedTestsRef.updateAndGet(_ :+ failedTest(event))
+        ()
+      }
       status.updateAndGet(old => combineStatus(old, event.status()))
       ()
     }
@@ -124,13 +132,7 @@ class SbtTestInterfaceRunner(context: TestProcessContext) extends TestRunner wit
             throw t
           }
         }
-        failedTestIdsRef.updateAndGet(
-          _ :+ FailedTestDefinition.of(
-            fullyQualifiedName = event.fullyQualifiedName,
-            name = testName,
-            message = toOption(event.throwable()).map(throwableToString)
-          )
-        )
+        failedTestIdsRef.updateAndGet(_ :+ failedTest(event))
         ()
       }
 
@@ -138,6 +140,16 @@ class SbtTestInterfaceRunner(context: TestProcessContext) extends TestRunner wit
       ()
     }
   }
+
+  // The statuses that fail a run (see `combineStatus`)
+  private def isFailure(status: Status): Boolean = status == Status.Failure || status == Status.Error
+
+  private def failedTest(event: Event): FailedTestDefinition =
+    FailedTestDefinition.of(
+      fullyQualifiedName = event.fullyQualifiedName,
+      name = testNameFromEvent(event),
+      message = toOption(event.throwable()).map(throwableToString)
+    )
 
   /** Gets the stack trace from a Throwable as a String, including suppressed and cause exceptions.
     *
