@@ -113,38 +113,86 @@ class MutantInstrumenter(options: InstrumenterOptions)(implicit log: Logger) {
   def buildMatch(cases: NonEmptyVector[Case]): Term.Match =
     Term.Match.After_4_4_5(options.mutationContext, cases.toList)
 
-  /** Removes any mutants that are in the same range as a compile error
+  /** Removes the given mutants from their mutation switches.
+    *
+    * A switch left with only its default case is replaced by the original statement: some code can not hold a `match`
+    * at all (a macro that only accepts certain trees, like a query DSL), and fails again even with no mutant left in it
     */
-  def attemptRemoveMutant(errors: NonEmptyList[CompilerErrMsg]): PartialFunction[Tree, Tree] = {
+  def removeMutants(mutantIds: Set[MutantId]): PartialFunction[Tree, Tree] = {
     // Match on mutation switching trees
     case tree: Term.Match if tree.expr === options.mutationContext =>
-      // Filter out any cases that are in the same range as a compile error
-      val newCases = tree.casesBlock.cases.filterNot(caze =>
-        (caze.pat =!= Pat.Wildcard()) && errors.exists(compileErrorIsInCaseStatement(caze, _))
-      )
+      val newCases =
+        tree.casesBlock.cases.filterNot(caze => isMutated(caze) && mutantIds.contains(extractMutantId(caze.pat)))
 
-      tree.copy(cases = newCases)
+      newCases match {
+        case List(default) if !isMutated(default) => originalStatement(default)
+        case _                                    => tree.copy(cases = newCases)
+      }
   }
 
+  /** The mutants each compile error is blamed on, and the errors that can not be blamed on any mutant.
+    *
+    * An error in a mutant's case is blamed on that mutant. An error elsewhere in a mutation switch, in its original
+    * statement or on the switch itself (where a macro reports a tree it can not take), only happens because of the
+    * switch, and is blamed on every mutant of the innermost switch that holds it.
+    */
   def mutantIdsForCompileErrors(tree: Tree, errors: NonEmptyList[CompilerErrMsg]) = {
-    val mutationSwitchingCases: List[Case] = tree.collect {
+    val switches: List[Term.Match] = tree.collect {
       // Match on mutation switching trees
-      case tree: Term.Match if tree.expr === options.mutationContext =>
-        // Filter out default case as it's not mutated
-        tree.casesBlock.cases.filterNot(_.pat === Pat.Wildcard())
-    }.flatten
+      case tree: Term.Match if tree.expr === options.mutationContext => tree
+    }
+    val mutationSwitchingCases: List[Case] = switches.flatMap(mutatedCases)
+
+    // The mutants an error is blamed on, `true` when it is in the mutant's own case
+    def blame(err: CompilerErrMsg): List[(MutantId, Boolean)] =
+      mutationSwitchingCases.find(compileErrorIsIn(_, err)) match {
+        case Some(caze) => List(extractMutantId(caze.pat) -> true)
+        case None       =>
+          switches
+            .filter(compileErrorIsIn(_, err))
+            .sortBy(switch => switch.endOffset - switch.begOffset)
+            .headOption
+            .toList
+            .flatMap(mutatedCases)
+            .map(caze => extractMutantId(caze.pat) -> false)
+      }
+
+    // A mutant's reason is an error in its own case when it has one
+    def byMutant(blamed: List[List[(MutantId, Boolean, CompilerErrMsg)]]): Map[MutantId, CompilerErrMsg] =
+      blamed.flatten.sortBy { case (_, ownCase, _) => ownCase }.map { case (id, _, err) => id -> err }.toMap
 
     errors
       .nonEmptyPartition(err =>
-        mutationSwitchingCases
-          .find(compileErrorIsInCaseStatement(_, err))
-          .map(caze => extractMutantId(caze.pat) -> err)
-          .toRight(err)
+        blame(err) match {
+          case Nil => err.asLeft
+          case ids => ids.map { case (id, ownCase) => (id, ownCase, err) }.asRight
+        }
       ) match {
-      case Both(a, b)   => (a.some, b.toList.toMap)
+      case Both(a, b)   => (a.some, byMutant(b.toList))
       case Ior.Left(a)  => (a.some, Map.empty[MutantId, CompilerErrMsg])
-      case Ior.Right(b) => (none, b.toList.toMap)
+      case Ior.Right(b) => (none, byMutant(b.toList))
     }
+  }
+
+  private def mutatedCases(switch: Term.Match): List[Case] = switch.casesBlock.cases.filter(isMutated)
+
+  // The default case holds the original statement
+  private def isMutated(caze: Case): Boolean = caze.pat =!= Pat.Wildcard()
+
+  /** The original statement in a switch's default case, without the coverage call in front of it
+    */
+  private def originalStatement(default: Case): Term = default.body match {
+    case Term.Block(first :: stats) if isCoverageCall(first) =>
+      stats match {
+        case List(statement: Term) => statement
+        case _                     => Term.Block(stats)
+      }
+    case body => body
+  }
+
+  private def isCoverageCall(stat: Stat): Boolean = stat match {
+    case Term.Apply.After_4_6_0(fun, _) => fun.syntax == "_root_.stryker4s.coverage.coverMutant"
+    case _                              => false
   }
 
   /** Extracts the mutant id from a case statement
@@ -157,12 +205,12 @@ class MutantInstrumenter(options: InstrumenterOptions)(implicit log: Logger) {
     case _ => throw new IllegalArgumentException(s"Could not extract mutant id from '${pat.text}'")
   }
 
-  /** Checks if the compile error is inside the mutant case statement
+  /** Checks if the compile error is inside the tree (a mutant's case statement, or a mutation switch)
     */
-  private def compileErrorIsInCaseStatement(caze: Case, error: CompilerErrMsg): Boolean = {
+  private def compileErrorIsIn(tree: Tree, error: CompilerErrMsg): Boolean = {
     error.offset match {
-      case Some(offset) => caze.begOffset <= offset && caze.endOffset >= offset
-      case None         => (caze.pos.startLine + 1) <= error.line && (caze.pos.lastLine + 1) >= error.line
+      case Some(offset) => tree.begOffset <= offset && tree.endOffset >= offset
+      case None         => (tree.pos.startLine + 1) <= error.line && (tree.pos.lastLine + 1) >= error.line
     }
   }
 }
