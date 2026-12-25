@@ -30,7 +30,7 @@ abstract class Stryker4sRunner(implicit log: Logger) {
     }
 
   private def executeStryker(implicit config: Config): IO[ScoreStatus] = {
-    val createTestRunnerPool = (path: Path) => resolveTestRunners(path).map(ResourcePool(_))
+    val createTestRunnerPool = (path: Path) => resolveTestRunnerPool(path)
     val reporter = new AggregateReporter(resolveReporters())
 
     val instrumenter = new MutantInstrumenter(instrumenterOptions)
@@ -91,6 +91,14 @@ abstract class Stryker4sRunner(implicit log: Logger) {
   def resolveTestRunners(tmpDir: Path)(implicit
       config: Config
   ): Either[NonEmptyList[CompilerErrMsg], NonEmptyList[Resource[IO, stryker4s.run.TestRunner]]]
+
+  /** The pool of test runners the mutants run on. Override it to do work around all test runners: before the first one
+    * starts and after the last one stopped.
+    */
+  def resolveTestRunnerPool(tmpDir: Path)(implicit
+      config: Config
+  ): Either[NonEmptyList[CompilerErrMsg], Resource[IO, TestRunnerPool]] =
+    resolveTestRunners(tmpDir).map(ResourcePool(_))
 
   def instrumenterOptions(implicit config: Config): InstrumenterOptions
 
