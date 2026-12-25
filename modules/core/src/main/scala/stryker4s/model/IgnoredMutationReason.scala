@@ -30,3 +30,11 @@ case object ClosedByEndMarker extends IgnoredMutationReason {
   def explanation: String =
     "This statement is closed by an `end` marker, so a mutation switch can not be placed on it"
 }
+
+/** The code is in the body of an `inline` definition, which is expanded at each call site. A mutation switch would be
+  * expanded with it, where macros and inline matches that need the original code can not compile it.
+  */
+case object InlineDefinition extends IgnoredMutationReason {
+  def explanation: String =
+    "This code is in an `inline` definition, which is expanded at its call sites, so a mutation switch can not be placed in it"
+}
