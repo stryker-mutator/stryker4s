@@ -3,7 +3,7 @@ import stryker4s.testrunner.TestInterfaceMapper
 import stryker4s.testrunner.api.{CoverageTestNameMap, TestDefinition, TestFile, TestFileId}
 
 import java.util.Collections
-import java.util.concurrent.atomic.{AtomicBoolean, AtomicInteger, AtomicReference}
+import java.util.concurrent.atomic.{AtomicBoolean, AtomicInteger, AtomicIntegerArray, AtomicReference}
 import java.util.concurrent.{ConcurrentHashMap, TimeUnit}
 import scala.collection.concurrent.TrieMap
 import scala.concurrent.duration.FiniteDuration
@@ -26,20 +26,53 @@ package object stryker4s {
       */
     private val collectCoverage = new AtomicBoolean()
 
+    /** How many mutant ids the coverage cache holds before it grows
+      */
+    private val InitialMutantCapacity = 1024
+
+    /** For each mutant id, the id of the last test that covered it plus one (0 for none).
+      *
+      * The instrumented code calls `coverMutant` every time it runs a mutated statement, which can be a hot path that
+      * the tests themselves measure. This cache lets a mutant covered again by the same test return without allocating;
+      * only the first time a test covers a mutant is it recorded in `mutantCoverage`. Lost updates (a race between two
+      * tests, or a write to an array that is being grown) only cause a mutant to be recorded again, which is harmless
+      */
+    private val lastCoveringTest = new AtomicReference(new AtomicIntegerArray(InitialMutantCapacity))
+
     /** Add a mutant to the current coverage report
       */
-    def coverMutant(ids: Int*): Unit = {
+    def coverMutant(id: Int): Unit =
       if (collectCoverage.get()) {
         val currentTest = activeTest.get
         if (currentTest.value != -1) {
-          ids.foreach { id =>
-            val currentCovered =
-              mutantCoverage.getOrElseUpdate(MutantId(id), Collections.newSetFromMap(new ConcurrentHashMap()))
-            currentCovered.add(currentTest)
-            ()
+          val lastCovering = lastCoveringTestOf(id)
+          val marker = currentTest.value + 1
+          if (lastCovering.get(id) != marker) {
+            lastCovering.set(id, marker)
+            record(MutantId(id), currentTest)
           }
         }
       }
+
+    /** Add mutants to the current coverage report. Code instrumented by older versions of Stryker4s calls this, newer
+      * versions call `coverMutant(id: Int)` once per mutant, which does not allocate a varargs array on every call
+      */
+    def coverMutant(ids: Int*): Unit = ids.foreach(id => coverMutant(id))
+
+    private def lastCoveringTestOf(id: Int): AtomicIntegerArray = {
+      val current = lastCoveringTest.get
+      if (id < current.length) current
+      else lastCoveringTest.updateAndGet(array => if (id < array.length) array else grown(array, id))
+    }
+
+    private def grown(array: AtomicIntegerArray, id: Int): AtomicIntegerArray = {
+      val larger = new AtomicIntegerArray(math.max(id + 1, array.length * 2))
+      (0 until array.length).foreach(i => larger.set(i, array.get(i)))
+      larger
+    }
+
+    private def record(mutant: MutantId, test: TestFileId): Unit = {
+      val _ = mutantCoverage.getOrElseUpdate(mutant, Collections.newSetFromMap(new ConcurrentHashMap())).add(test)
     }
 
     /** Add the test selector to the currently active test.
@@ -81,6 +114,7 @@ package object stryker4s {
     } finally {
       collectCoverage.set(false)
       mutantCoverage.clear()
+      lastCoveringTest.set(new AtomicIntegerArray(InitialMutantCapacity))
       tests.clear()
       activeTest.set(TestFileId(-1))
       testIds.set(0)

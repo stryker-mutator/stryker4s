@@ -85,7 +85,9 @@ def isAdult(person: Person) = {
     case 2 => person.age < 18
     case 3 => person.age == 18
     case _ =>
-      _root_.stryker4s.coverage.coverMutant(1, 2, 3) // Coverage
+      _root_.stryker4s.coverage.coverMutant(1) // Coverage
+      _root_.stryker4s.coverage.coverMutant(2)
+      _root_.stryker4s.coverage.coverMutant(3)
       person.age >= 18 // Original
   }
 }

@@ -24,8 +24,8 @@ object InstrumenterOptions {
   def testRunner = InstrumenterOptions(
     ActiveMutationContext.testRunner,
     pattern = Lit.Int(_),
-    coverageStatement = Some(ids =>
-      // _root_.stryker4s.coverage.coverMutant(ids*)
+    coverageStatement = Some(id =>
+      // _root_.stryker4s.coverage.coverMutant(id)
       Term.Apply.After_4_6_0(
         Term.Select(
           Term.Select(
@@ -37,7 +37,7 @@ object InstrumenterOptions {
           ),
           Term.Name("coverMutant")
         ),
-        Term.ArgClause(ids.map(Lit.Int(_)).toList)
+        Term.ArgClause(List(Lit.Int(id)))
       )
     )
   )

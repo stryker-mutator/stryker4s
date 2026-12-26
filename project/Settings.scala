@@ -93,7 +93,8 @@ object Settings {
   lazy val testRunnerSettings: Seq[Setting[?]] = Seq(
     moduleName := "stryker4s-testrunner",
     libraryDependencies ++= Seq(
-      Dependencies.testInterface
+      Dependencies.testInterface,
+      Dependencies.test.munit % Test
     )
   )
 

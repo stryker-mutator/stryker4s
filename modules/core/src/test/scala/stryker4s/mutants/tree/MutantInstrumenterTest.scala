@@ -41,7 +41,8 @@ class MutantInstrumenterTest extends Stryker4sSuite with TestData with LogMatche
         "case 0 => x > 15".parseCase,
         "case 1 => x <= 15".parseCase,
         """case _ => 
-              _root_.stryker4s.coverage.coverMutant(0, 1)
+              _root_.stryker4s.coverage.coverMutant(0)
+              _root_.stryker4s.coverage.coverMutant(1)
               x >= 15""".parseCase
       )
     )
@@ -52,7 +53,8 @@ class MutantInstrumenterTest extends Stryker4sSuite with TestData with LogMatche
                     case 1 =>
                       x <= 15
                     case _ =>
-                      _root_.stryker4s.coverage.coverMutant(0, 1)
+                      _root_.stryker4s.coverage.coverMutant(0)
+                      _root_.stryker4s.coverage.coverMutant(1)
                       x >= 15
                    }
                  }""".parseSource
@@ -94,7 +96,8 @@ class MutantInstrumenterTest extends Stryker4sSuite with TestData with LogMatche
         "case 0 => true".parseCase,
         "case 1 => false".parseCase,
         """case _ =>
-                _root_.stryker4s.coverage.coverMutant(0, 1)
+                _root_.stryker4s.coverage.coverMutant(0)
+                _root_.stryker4s.coverage.coverMutant(1)
                 bar""".parseCase
       )
     )
@@ -108,7 +111,8 @@ class MutantInstrumenterTest extends Stryker4sSuite with TestData with LogMatche
               case 1 =>
                 false
               case _ =>
-                _root_.stryker4s.coverage.coverMutant(0, 1)
+                _root_.stryker4s.coverage.coverMutant(0)
+                _root_.stryker4s.coverage.coverMutant(1)
                 bar
             }
           ) 1
