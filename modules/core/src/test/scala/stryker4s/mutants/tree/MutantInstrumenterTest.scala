@@ -7,7 +7,7 @@ import stryker4s.exception.UnableToBuildPatternMatchException
 import stryker4s.extension.TreeExtensions.*
 import stryker4s.model.*
 import stryker4s.mutants.applymutants.ActiveMutationContext
-import stryker4s.mutation.{ConditionalTrue, GreaterThan, Mutation, True}
+import stryker4s.mutation.{ConditionalTrue, EmptyString, GreaterThan, Mutation, True}
 import stryker4s.testkit.{LogMatchers, Stryker4sSuite}
 import stryker4s.testutil.TestData
 
@@ -204,6 +204,45 @@ class MutantInstrumenterTest extends Stryker4sSuite with TestData with LogMatche
       def method = _root_.scala.sys.env.get("ACTIVE_MUTATION") match {
         case Some("0") => x > 18
         case _ => x >= 18
+      }
+    }""".parseSource
+    assertNoDiff(result.mutatedSource.structure, expected.structure)
+    val splicedText = result.mutatedSourceText[fs2.Pure].compile.string
+    assertNoDiff(splicedText.parseSource.structure, expected.structure)
+  }
+
+  test("instrumentFile should give each mutant of a large lifted mutation switch a method of its own") {
+    // A data table: every mutant repeats all of it, so the switch is too large for one method
+    def table(rows: Seq[String]) = rows.map(row => "\"" + row + "\"").mkString("Seq(", ", ", ")")
+    val rows = (1 to 400).map(i => s"row $i")
+    val source = s"object Foo { val all: Seq[String] = ${table(rows)} }".parseSource
+    val originalStatement = source.find(table(rows).parseTerm).value
+    val context = SourceContext(source, path)
+    val mutants = Map(
+      PlaceableTree(originalStatement) ->
+        toMutations(
+          originalStatement,
+          EmptyString,
+          table("" +: rows.tail).parseTerm,
+          table(rows.updated(1, "")).parseTerm
+        )
+    )
+    val sut = new MutantInstrumenter(InstrumenterOptions.sysContext(ActiveMutationContext.envVar))
+
+    val result = sut.instrumentFile(context, mutants)
+
+    val expected = s"""object Foo {
+      val all: Seq[String] = {
+        def stryker4sMutationSwitch: Seq[String] = _root_.scala.sys.env.get("ACTIVE_MUTATION") match {
+          case Some("0") =>
+            def stryker4sMutant: Seq[String] = ${table("" +: rows.tail)}
+            stryker4sMutant
+          case Some("1") =>
+            def stryker4sMutant: Seq[String] = ${table(rows.updated(1, ""))}
+            stryker4sMutant
+          case _ => ${table(rows)}
+        }
+        stryker4sMutationSwitch
       }
     }""".parseSource
     assertNoDiff(result.mutatedSource.structure, expected.structure)

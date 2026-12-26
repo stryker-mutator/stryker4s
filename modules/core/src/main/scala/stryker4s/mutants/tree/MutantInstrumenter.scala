@@ -4,7 +4,7 @@ import cats.data.Ior.Both
 import cats.data.{Ior, NonEmptyList, NonEmptyVector}
 import cats.syntax.all.*
 import stryker4s.exception.{Stryker4sException, UnableToBuildPatternMatchException}
-import stryker4s.extension.TreeExtensions.{treeEq, AncestorsExtension, TransformOnceExtension}
+import stryker4s.extension.TreeExtensions.{treeEq, AncestorsExtension, NodeCountExtension, TransformOnceExtension}
 import stryker4s.log.Logger
 import stryker4s.model.*
 import stryker4s.model.SourceReplacement.*
@@ -45,10 +45,8 @@ class MutantInstrumenter(options: InstrumenterOptions)(implicit log: Logger) {
             PlaceableTree(p.tree.transformOnce(instrumentWithMutants(mutantMap - p)))
           val default = defaultCase(withDefaultsTransformed, mutations.map(_.id).toNonEmptyList)
 
-          val cases = mutableCases :+ default
-
           val mutationSwitch = Either
-            .catchNonFatal(liftOutOfInitializer(originalTree, buildMatch(cases)))
+            .catchNonFatal(liftOutOfInitializer(originalTree, mutableCases, default))
             .valueOr { e =>
               log.error(
                 s"Failed to instrument mutants in `${context.path}`. Original statement: [${originalTree.text}]"
@@ -123,14 +121,28 @@ class MutantInstrumenter(options: InstrumenterOptions)(implicit log: Logger) {
     * val x: T = { def stryker4sMutationSwitch: T = <mutation switch>; stryker4sMutationSwitch }
     * }}}
     *
-    * The local method has the field's declared type, so the switch is typed against the same expected type as the
+    * One large statement, like a data table, can make that method too large on its own. When the switch holds more than
+    * [[MutantInstrumenter.SplitSwitchAboveNodes]] nodes, each mutant's case is wrapped in a local method as well, so
+    * every method holds one copy of the statement at most: the original initializer held that copy too.
+    *
+    * The local methods have the field's declared type, so the switch is typed against the same expected type as the
     * original right-hand side. Lazy vals are initialized in a method of their own and are left as they are.
     */
-  private def liftOutOfInitializer(original: Tree, mutationSwitch: Term.Match): Term =
-    initializerStatementType(original).fold[Term](mutationSwitch) { declaredType =>
-      val name = Term.Name("stryker4sMutationSwitch")
-      Term.Block(List(Defn.Def.After_4_7_3(Nil, name, Nil, declaredType, mutationSwitch), name))
+  private def liftOutOfInitializer(original: Tree, mutantCases: NonEmptyVector[Case], default: Case): Term =
+    initializerStatementType(original).fold[Term](buildMatch(mutantCases :+ default)) { declaredType =>
+      val switchSize = (mutantCases :+ default).foldMap(_.nodeCount)
+      val cases =
+        if (switchSize > MutantInstrumenter.SplitSwitchAboveNodes)
+          mutantCases.map(caze => caze.copy(body = inLocalMethod("stryker4sMutant", declaredType, caze.body)))
+        else mutantCases
+      inLocalMethod("stryker4sMutationSwitch", declaredType, buildMatch(cases :+ default))
     }
+
+  // { def <name>: <declaredType> = <body>; <name> }
+  private def inLocalMethod(name: String, declaredType: Option[Type], body: Term): Term.Block = {
+    val methodName = Term.Name(name)
+    Term.Block(List(Defn.Def.After_4_7_3(Nil, methodName, Nil, declaredType, body), methodName))
+  }
 
   /** The declared type of the field when `tree` runs in an initializer (`Some(None)` when it has none), or `None`
     */
@@ -196,4 +208,16 @@ class MutantInstrumenter(options: InstrumenterOptions)(implicit log: Logger) {
       case None         => (caze.pos.startLine + 1) <= error.line && (caze.pos.lastLine + 1) >= error.line
     }
   }
+}
+
+object MutantInstrumenter {
+
+  /** The most tree nodes a mutation switch lifted out of an initializer holds before each of its mutants gets a method
+    * of its own.
+    *
+    * Below it a switch stays under the JVM's 64 KB limit on a method unless its code takes more than 65 bytes a node.
+    * The densest code measured (Scala 3.9.0, a `Seq` of 200 case class rows with two named arguments each and 14
+    * default arguments filled in) took 10 to 12 bytes a node: 19.9 KB for one copy of 1600 to 2000 nodes.
+    */
+  val SplitSwitchAboveNodes = 1000
 }
