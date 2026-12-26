@@ -209,6 +209,7 @@ class Stryker4sSbtRunner(
 
       Seq(
         ctx.targetProject / scalacOptions --= blocklistedScalacOptions,
+        ctx.targetProject / scalacOptions ++= MutatedCompileOptions.added((ctx.targetProject / scalaVersion).value),
         ctx.targetProject / Test / fork := true,
         ctx.targetProject / Compile / unmanagedSourceDirectories ~= (_.map(tmpDirFor(_, tmpDir))),
         ctx.targetProject / Test / javaOptions ++= filteredSystemProperties
