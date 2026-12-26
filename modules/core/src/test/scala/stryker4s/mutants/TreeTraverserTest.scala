@@ -2,13 +2,16 @@ package stryker4s.mutants
 
 import cats.syntax.option.*
 import munit.Location
+import stryker4s.config.Config
 import stryker4s.extension.TreeExtensions.*
-import stryker4s.model.{ClosedByEndMarker, IgnoredMutationReason}
+import stryker4s.model.{ClosedByEndMarker, IgnoredMutationReason, MacroArgument}
 import stryker4s.testkit.{LogMatchers, Stryker4sSuite}
 
 import scala.meta.*
 
 class TreeTraverserTest extends Stryker4sSuite with LogMatchers {
+
+  implicit val config: Config = Config.default
 
   val traverser = new TreeTraverserImpl()
 
@@ -97,6 +100,55 @@ class TreeTraverserTest extends Stryker4sSuite with LogMatchers {
 
     // `end foo` closes the definition, not the body, so it stays aligned when the body becomes a mutation switch
     assertCanPlaceOn(code.find("""xs.filter(_ == "a")""".parseTerm).value)
+  }
+
+  test("can not place in the arguments of a macro call, the mutations in them are ignored") {
+    val code =
+      parseScala3Source("""object Repo:
+                          |  def adults(minAge: Int) = ctx.run(query[Person].filter(p => p.age >= lift(minAge)))
+                          |  def named = quote {
+                          |    people.filter(p => p.name == "Ann")
+                          |  }
+                          |  def renamed = querySchema[Person]("people", _.name -> "full_name")
+                          |  def count(minAge: Int) = run(adults(minAge)).size > 0
+                          |""".stripMargin)
+
+    assertIgnoresOn(code.find("query[Person].filter(p => p.age >= lift(minAge))".parseTerm).value, MacroArgument("run"))
+    // A function body is placed on anywhere else, but here the macro reads it as code
+    assertCannotPlaceOn(code.find("p.age >= lift(minAge)".parseTerm).value)
+    val quoted = code.dfsCollectFirst { case Term.Apply.After_4_6_0(Term.Name("quote"), args) =>
+      args.values.head
+    }.value
+    assertIgnoresOn(quoted, MacroArgument("quote"))
+    assertCannotPlaceOn(code.find("p.name == \"Ann\"".parseTerm).value)
+    val renaming = code.dfsCollectFirst { case Term.Apply.After_4_6_0(_: Term.ApplyType, args) =>
+      args.values.last
+    }.value
+    assertIgnoresOn(renaming, MacroArgument("querySchema"))
+    // The macro calls themselves, and the code around them, are placed on as before
+    assertCanPlaceOn(code.find("ctx.run(query[Person].filter(p => p.age >= lift(minAge)))".parseTerm).value)
+    assertCanPlaceOn(code.dfsCollectFirst { case d: Defn.Def if d.name.value == "named" => d.body }.value)
+    assertCanPlaceOn(code.find("run(adults(minAge)).size > 0".parseTerm).value)
+  }
+
+  test("can place in the arguments of a call that is not in macro-calls") {
+    val code = parseScala3Source("""object Repo:
+                                   |  def adults = quote(people.filter(p => p.age >= 18))
+                                   |  def translated = ctx translate adults.filter(p => p.active)
+                                   |""".stripMargin)
+    val traverser = {
+      // Shadows the suite's config
+      implicit val config: Config = Config.default.copy(macroCalls = Seq("translate"))
+      new TreeTraverserImpl()
+    }
+
+    val functionBody = code.find("p.age >= 18".parseTerm).value
+    assertEquals(traverser.canPlace(functionBody).value.toOption.value, functionBody)
+    val infixArgument = code.find("adults.filter(p => p.active)".parseTerm).value
+    assertEquals(
+      traverser.canPlace(infixArgument).value.leftValue,
+      infixArgument -> (MacroArgument("translate"): IgnoredMutationReason)
+    )
   }
 
   test("can not place inside type literals") {

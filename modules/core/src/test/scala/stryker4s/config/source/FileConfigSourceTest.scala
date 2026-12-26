@@ -24,6 +24,7 @@ class FileConfigSourceTest extends Stryker4sIOSuite with LogMatchers {
       ) *>
       config.reporters.load.map(_.loneElement).assertEquals(Html) *>
       config.excludedMutations.load.map(_.loneElement).assertEquals(ExcludedMutation("BooleanLiteral")) *>
+      config.macroCalls.load.assertEquals(Seq("quote", "translate")) *>
       config.thresholdsHigh.load.assertEquals(85) *>
       config.thresholdsLow.load.assertEquals(65) *>
       config.thresholdsBreak.load.assertEquals(10) *>

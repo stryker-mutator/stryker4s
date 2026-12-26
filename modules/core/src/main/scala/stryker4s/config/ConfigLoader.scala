@@ -44,6 +44,7 @@ private class ConfigLoader[F[_]](source: ConfigSource[F]) extends CirisConfigDec
     source.reporters,
     source.files,
     source.excludedMutations,
+    source.macroCalls,
     thresholds,
     dashboard,
     source.timeout,

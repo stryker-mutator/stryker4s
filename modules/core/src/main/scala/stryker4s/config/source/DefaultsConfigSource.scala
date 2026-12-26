@@ -39,6 +39,10 @@ class DefaultsConfigSource[F[_]]() extends ConfigSource[F] {
 
   override def excludedMutations: ConfigValue[F, Seq[ExcludedMutation]] = ConfigValue.default(Seq.empty)
 
+  /** Quill's macros: they translate their arguments into SQL, which a mutation switch breaks */
+  override def macroCalls: ConfigValue[F, Seq[String]] =
+    ConfigValue.default(Seq("quote", "run", "query", "querySchema"))
+
   override def thresholdsHigh: ConfigValue[F, Int] = ConfigValue.default(80)
 
   override def thresholdsLow: ConfigValue[F, Int] = ConfigValue.default(60)

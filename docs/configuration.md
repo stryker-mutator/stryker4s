@@ -172,6 +172,16 @@ With `excluded-mutations`, you can turn off certain mutations in the project. Al
 - `StringLiteral`
 - `MethodExpression`
 
+### `macro-calls` (`Seq[String]`)
+
+**Config file:** `macro-calls: ["quote", "run", "query", "querySchema"]`  
+**Sbt:** `strykerMacroCalls := Seq("quote", "run", "query", "querySchema")`  
+**Mill:** `override def strykerMacroCalls = Some(Seq("quote", "run", "query", "querySchema"))`  
+**CLI:** `--macro-calls quote --macro-calls run`  
+**Default value:** `["quote", "run", "query", "querySchema"]`
+
+The names of methods whose arguments a macro reads as code, such as [Quill](https://zio.dev/zio-quill/)'s `quote` and `run`, which translate a query into SQL at compile time. A mutation switch in such an argument is code the macro can not translate, so no mutants are placed in the arguments of these calls: their mutations are reported as ignored. A call is matched by its method name alone (`quote(...)`, `ctx.run(...)`, `querySchema[Person](...)`, `ctx run q`), whatever it is called on. Set it to `[]` to mutate inside every call.
+
 ### `thresholds` (`object`)
 
 **Config file:** `thresholds{ high=80, low=60, break=0 }`  

@@ -35,6 +35,8 @@ trait ConfigSource[+F[_]] {
 
   def excludedMutations: ConfigValue[F, Seq[ExcludedMutation]]
 
+  def macroCalls: ConfigValue[F, Seq[String]]
+
   def thresholdsHigh: ConfigValue[F, Int]
   def thresholdsLow: ConfigValue[F, Int]
   def thresholdsBreak: ConfigValue[F, Int]
