@@ -21,6 +21,13 @@ object TreeExtensions {
     }
   }
 
+  implicit final class NodeCountExtension(val thisTree: Tree) extends AnyVal {
+
+    /** The number of nodes in this tree, itself included
+      */
+    def nodeCount: Int = 1 + thisTree.children.map(_.nodeCount).sum
+  }
+
   implicit final class FindExtension(val thisTree: Tree) extends AnyVal {
 
     /** Finds the given tree in the traversal
