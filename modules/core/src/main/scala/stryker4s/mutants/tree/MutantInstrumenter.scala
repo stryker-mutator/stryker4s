@@ -100,11 +100,12 @@ class MutantInstrumenter(options: InstrumenterOptions)(implicit log: Logger) {
       Pat.Wildcard(),
       None,
       options.coverageStatement.fold(term) { coverageFn =>
-        val coverageTerm = coverageFn(mutantIds.map(_.value))
+        // One call per mutant: a call with all ids would allocate their varargs array every time the statement runs
+        val coverageTerms = mutantIds.toList.map(id => coverageFn(id.value))
         // Create a block, or place it in the original
         term match {
-          case t @ Term.Block(stats) => t.copyWithComments(coverageTerm :: stats)
-          case term                  => Term.Block(List(coverageTerm, term))
+          case t @ Term.Block(stats) => t.copyWithComments(coverageTerms ::: stats)
+          case term                  => Term.Block(coverageTerms ::: List(term))
         }
       }
     )

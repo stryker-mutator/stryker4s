@@ -32,7 +32,9 @@ class MutatorTest extends Stryker4sIOSuite with LogMatchers {
           |    case 2 =>
           |      15 == 14
           |    case _ =>
-          |      _root_.stryker4s.coverage.coverMutant(0, 1, 2)
+          |      _root_.stryker4s.coverage.coverMutant(0)
+          |      _root_.stryker4s.coverage.coverMutant(1)
+          |      _root_.stryker4s.coverage.coverMutant(2)
           |      15 > 14
           |  }
           |  def foobar = _root_.stryker4s.activeMutation match {
