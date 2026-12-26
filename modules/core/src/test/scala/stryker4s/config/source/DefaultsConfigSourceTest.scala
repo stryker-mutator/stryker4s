@@ -20,6 +20,7 @@ class DefaultsConfigSourceTest extends Stryker4sIOSuite {
       conf.reporters.load.assertSameElementsAs(Seq(Console, Html)) *>
       conf.files.load.assertEquals(Seq("**", "!target/**", "!project/**", "!.metals/**", "!.bloop/**", "!.idea/**")) *>
       conf.excludedMutations.load.assertEquals(Seq.empty) *>
+      conf.macroCalls.load.assertEquals(Seq("quote", "run", "query", "querySchema")) *>
       conf.thresholdsHigh.load.assertEquals(80) *>
       conf.thresholdsLow.load.assertEquals(60) *>
       conf.thresholdsBreak.load.assertEquals(0) *>

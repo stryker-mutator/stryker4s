@@ -32,6 +32,7 @@ class CliConfigSourceTest extends Stryker4sIOSuite {
       parseArg(_.excludedMutations, "--excluded-mutations=BooleanLiteral")
         .map(_.loneElement)
         .assertEquals(ExcludedMutation("BooleanLiteral")) *>
+      parseArg(_.macroCalls, "--macro-calls=quote", "--macro-calls", "run").assertEquals(Seq("quote", "run")) *>
       parseArg(_.thresholdsHigh, "--thresholds.high=85").assertEquals(85) *>
       parseArg(_.thresholdsLow, "--thresholds.low=65").assertEquals(65) *>
       parseArg(_.thresholdsBreak, "--thresholds.break=10").assertEquals(10) *>

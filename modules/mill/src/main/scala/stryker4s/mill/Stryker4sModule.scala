@@ -67,6 +67,9 @@ trait Stryker4sModule extends ScalaModule {
   /** Mutations to exclude from mutation testing */
   def strykerExcludedMutations: T[Option[Seq[String]]] = None
 
+  /** Calls whose arguments a macro reads as code, such as Quill's `quote` and `run` */
+  def strykerMacroCalls: T[Option[Seq[String]]] = None
+
   /** Threshold for high mutation score */
   def strykerThresholdsHigh: T[Option[Int]] = None
 
@@ -161,6 +164,7 @@ trait Stryker4sModule extends ScalaModule {
       testFilterValue = strykerTestFilter(),
       reportersValue = strykerReporters(),
       excludedMutationsValue = strykerExcludedMutations(),
+      macroCallsValue = strykerMacroCalls(),
       thresholdsHighValue = strykerThresholdsHigh(),
       thresholdsLowValue = strykerThresholdsLow(),
       thresholdsBreakValue = strykerThresholdsBreak(),

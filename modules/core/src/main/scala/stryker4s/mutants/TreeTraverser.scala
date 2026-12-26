@@ -1,8 +1,9 @@
 package stryker4s.mutants
 
 import cats.syntax.all.*
+import stryker4s.config.Config
 import stryker4s.extension.TreeExtensions.TreeIsInExtension
-import stryker4s.model.{ClosedByEndMarker, IgnoredMutationReason}
+import stryker4s.model.{ClosedByEndMarker, IgnoredMutationReason, MacroArgument}
 import stryker4s.mutation.ParentIsTypeLiteral
 
 import scala.annotation.tailrec
@@ -21,9 +22,14 @@ trait TreeTraverser {
 
 }
 
-final class TreeTraverserImpl() extends TreeTraverser {
+final class TreeTraverserImpl()(implicit config: Config) extends TreeTraverser {
+
+  private val macroCalls: Set[String] = config.macroCalls.toSet
 
   def canPlace(currentTree: Tree): Option[Either[(Term, IgnoredMutationReason), Term]] = currentTree match {
+    case ArgumentOfMacroCall(term, call) => (term -> (MacroArgument(call): IgnoredMutationReason)).asLeft.some
+    // Inherits the placement of the macro call's argument
+    case term: Term if isInMacroArgument(term)                                => none
     case term: Term if canPlaceIn(term.parentOrNoTree, term)                  => term.asRight.some
     case term: Term if isClosedByEndMarker(term) && !hasPlaceableParent(term) =>
       (term -> (ClosedByEndMarker: IgnoredMutationReason)).asLeft.some
@@ -49,6 +55,46 @@ final class TreeTraverserImpl() extends TreeTraverser {
     case _: Term.FunctionTerm | _: Term.ForClause | _: Term.While | _: Term.Do | _: Case => true
     case _: Enumerator.Val | _: Enumerator.Generator | _: Enumerator.CaseGenerator       => true
     case _                                                                               => false
+  }
+
+  /** An argument of a call to one of the `macro-calls`, with the name of the call. The macro reads its arguments as
+    * code (Quill's `quote` and `run` translate them into SQL), and a mutation switch in them is code it can not
+    * translate ("Invalid Pattern Matching Term")
+    */
+  private object ArgumentOfMacroCall {
+    def unapply(tree: Tree): Option[(Term, String)] = tree match {
+      case term: Term => macroCallOf(term).map(term -> _)
+      case _          => none
+    }
+  }
+
+  private def macroCallOf(term: Term): Option[String] = term.parent match {
+    case Some(args: Term.ArgClause) =>
+      args.parent
+        .flatMap {
+          case apply: Term.Apply      => calledName(apply.fun)
+          case infix: Term.ApplyInfix => infix.op.value.some
+          case _                      => none
+        }
+        .filter(macroCalls.contains)
+    case _ => none
+  }
+
+  /** The name of the method a call applies: `quote`, `ctx.run`, `querySchema[Person]`
+    */
+  @tailrec
+  private def calledName(fun: Term): Option[String] = fun match {
+    case name: Term.Name           => name.value.some
+    case select: Term.Select       => select.name.value.some
+    case applyType: Term.ApplyType => calledName(applyType.fun)
+    case _                         => none
+  }
+
+  @tailrec
+  private def isInMacroArgument(tree: Tree): Boolean = tree.parent match {
+    case Some(parent: Term) if macroCallOf(parent).isDefined => true
+    case Some(parent)                                        => isInMacroArgument(parent)
+    case None                                                => false
   }
 
   /** Whether the statement is immediately followed by an `end` marker.

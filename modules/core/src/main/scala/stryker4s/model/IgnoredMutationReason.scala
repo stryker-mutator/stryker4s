@@ -30,3 +30,11 @@ case object ClosedByEndMarker extends IgnoredMutationReason {
   def explanation: String =
     "This statement is closed by an `end` marker, so a mutation switch can not be placed on it"
 }
+
+/** The code is an argument of a call configured in `macro-calls`, such as Quill's `quote` or `run`. The macro reads the
+  * argument as code (a quoted query, for example), and a mutation switch in it is code it can not translate.
+  */
+final case class MacroArgument(call: String) extends IgnoredMutationReason {
+  def explanation: String =
+    s"This code is an argument of `$call`, a macro call configured in `macro-calls`, so a mutation switch can not be placed in it"
+}

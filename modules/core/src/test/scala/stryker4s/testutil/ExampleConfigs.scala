@@ -22,6 +22,7 @@ object ExampleConfigs {
                           |  reporters: ["html"]
                           |
                           |  excluded-mutations: ["BooleanLiteral"]
+                          |  macro-calls: ["quote", "translate"]
                           |  dashboard: {
                           |    base-url: "https://fakeurl.com"
                           |    report-type: "mutation-score-only"

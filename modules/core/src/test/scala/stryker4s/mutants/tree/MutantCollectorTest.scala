@@ -5,7 +5,14 @@ import cats.syntax.either.*
 import cats.syntax.option.*
 import mutationtesting.{Location, Position}
 import stryker4s.config.Config
-import stryker4s.model.{ClosedByEndMarker, IgnoredMutationReason, MutantMetadata, MutatedCode, PlaceableTree}
+import stryker4s.model.{
+  ClosedByEndMarker,
+  IgnoredMutationReason,
+  MacroArgument,
+  MutantMetadata,
+  MutatedCode,
+  PlaceableTree
+}
 import stryker4s.mutants.findmutants.{MutantMatcher, MutantMatcherImpl}
 import stryker4s.mutants.{TreeTraverser, TreeTraverserImpl}
 import stryker4s.testkit.{LogMatchers, Stryker4sSuite}
@@ -79,6 +86,36 @@ class MutantCollectorTest extends Stryker4sSuite with LogMatchers {
       ignored.map(_._1.metadata.mutatorName),
       // `xs.isEmpty` -> `xs.nonEmpty`, `""` and the two conditional mutations of the `if`
       Vector("MethodExpression", "StringLiteral", "ConditionalExpression", "ConditionalExpression")
+    )
+  }
+
+  test("apply should ignore the mutations in the arguments of a macro call and place the ones around it") {
+    implicit val dialect: Dialect = dialects.Scala3
+    // Quill's `run` translates its argument into SQL at compile time, so a switch in it would not compile
+    val tree = """object Repo:
+                 |  def adultNames = ctx.run(people.filter(p => p.age >= 18)).filter(_.nonEmpty)
+                 |""".stripMargin.parse[Source].get
+
+    val sut = new MutantCollector(new TreeTraverserImpl(), new MutantMatcherImpl())
+
+    val (ignored, found) = sut(tree)
+    assertEquals(ignored.map(_._2).distinct, Vector(MacroArgument("run"): IgnoredMutationReason))
+    assertSameElements(
+      ignored.map(_._1.metadata.mutatorName),
+      // `>=` -> `>`, `<`, `==` and `filter` -> `filterNot`, all in the quoted query
+      Vector("EqualityOperator", "EqualityOperator", "EqualityOperator", "MethodExpression")
+    )
+    // The `filter` on the query's result runs outside the macro
+    assertEquals(
+      found.keys.map(_.tree.syntax).toList,
+      List("ctx.run(people.filter(p => p.age >= 18)).filter(_.nonEmpty)")
+    )
+    assertSameElements(
+      found.values.loneElement.map(_.mutatedStatement.syntax).toVector,
+      Vector(
+        "ctx.run(people.filter(p => p.age >= 18)).filterNot(_.nonEmpty)",
+        "ctx.run(people.filter(p => p.age >= 18)).filter(_.isEmpty)"
+      )
     )
   }
 

@@ -65,6 +65,11 @@ object SbtConfigSource {
         strykerExcludedMutations.key.label
       ).as[Seq[ExcludedMutation]]
 
+      override def macroCalls: ConfigValue[F, Seq[String]] = sbtSetting(
+        strykerMacroCalls.?.value,
+        strykerMacroCalls.key.label
+      )
+
       override def thresholdsHigh: ConfigValue[F, Int] = sbtSetting(
         strykerThresholdsHigh.?.value,
         strykerThresholdsHigh.key.label
