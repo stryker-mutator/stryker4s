@@ -38,15 +38,18 @@ object TestRunnerStub extends TestData {
   def withInitialCompilerError(
       errs: NonEmptyList[CompilerErrMsg],
       mutants: MutantResult*
+  ): Path => Either[NonEmptyList[CompilerErrMsg], Resource[IO, TestRunnerPool]] =
+    withCompilerErrors(List(errs), mutants*)
+
+  /** Fails to compile with each of `rounds` in turn, then runs the mutants */
+  def withCompilerErrors(
+      rounds: List[NonEmptyList[CompilerErrMsg]],
+      mutants: MutantResult*
   ): Path => Either[NonEmptyList[CompilerErrMsg], Resource[IO, TestRunnerPool]] = {
-    var firstRun = true
+    val compiles = rounds.iterator
     (_: Path) =>
-      if (firstRun) {
-        firstRun = false
-        errs.asLeft
-      } else {
-        makeResults(mutants)
-      }
+      if (compiles.hasNext) compiles.next().asLeft
+      else makeResults(mutants)
   }
 
   private def makeResults(

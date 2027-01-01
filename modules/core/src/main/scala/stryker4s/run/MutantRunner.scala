@@ -27,28 +27,28 @@ class MutantRunner(
 )(implicit config: Config, log: Logger) {
 
   def apply(mutatedFiles: Vector[MutatedFile]): IO[RunResult] =
-    // Run mutants, or:
+    runRollingBack(mutatedFiles)
+      // Failed at removing the non-compiling mutants
+      .leftMap(UnableToFixCompilerErrorsException(_))
+      .rethrowT
+
+  /** Runs the mutants. On compile errors, the mutants that caused them are removed and it runs again, as often as it
+    * takes: a compiler reports some errors only once the earlier ones are gone (a macro expands only after the code
+    * around it type checks). Every round removes at least one mutant or gives up, so it ends.
+    */
+  private def runRollingBack(mutatedFiles: Vector[MutatedFile]): EitherT[IO, NonEmptyList[CompilerErrMsg], RunResult] =
     EitherT(run(mutatedFiles))
       // Handle compile errors and run again
       .leftFlatMap { errors =>
         log.info(s"Attempting to remove ${errors.size} mutant(s) that gave a compile error...")
-        // Retry once with the non-compiling mutants removed
-        EitherT(
-          rollbackHandler
-            .rollbackFiles(errors, mutatedFiles)
-            .flatTraverse { case RollbackResult(newFiles, rollbackedMutants) =>
-              run(newFiles).map { result =>
-                result.map { r =>
-                  // Combine the results of the run with the results of the rollbacked mutants
-                  r.copy(results = r.results.alignCombine(rollbackedMutants))
-                }
-              }
-            }
-        )
+        EitherT
+          .fromEither[IO](rollbackHandler.rollbackFiles(errors, mutatedFiles))
+          .ensure(errors)(_.compileErrors.values.exists(_.nonEmpty))
+          .flatMap { case RollbackResult(newFiles, rollbackedMutants) =>
+            // Combine the results of the run with the results of the rollbacked mutants
+            runRollingBack(newFiles.toVector).map(r => r.copy(results = r.results.alignCombine(rollbackedMutants)))
+          }
       }
-      // Failed at removing the non-compiling mutants
-      .leftMap(UnableToFixCompilerErrorsException(_))
-      .rethrowT
 
   def run(mutatedFiles: Seq[MutatedFile]): IO[Either[NonEmptyList[CompilerErrMsg], RunResult]] = {
     prepareEnv(mutatedFiles).use { path =>

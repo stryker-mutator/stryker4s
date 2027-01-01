@@ -7,7 +7,7 @@ import fansi.Color
 import fs2.io.file.{Files, Path}
 import mutationtesting.{MutantResult, MutantStatus}
 import stryker4s.config.Config
-import stryker4s.exception.InitialTestRunFailedException
+import stryker4s.exception.{InitialTestRunFailedException, UnableToFixCompilerErrorsException}
 import stryker4s.model.*
 import stryker4s.testkit.{FileUtil, LogMatchers, Stryker4sIOSuite}
 import stryker4s.testrunner.api.{CoverageReport, TestFile}
@@ -105,6 +105,65 @@ class MutantRunnerTest extends Stryker4sIOSuite with LogMatchers with TestData {
         Vector(MutantStatus.Killed, MutantStatus.Killed, MutantStatus.CompileError)
       )
     }
+  }
+
+  test("should keep removing non-compiling mutants while new compile errors appear") {
+    val mutant = createMutant.copy(id = MutantId(3))
+    val secondMutant = createMutant.copy(id = MutantId(1))
+    val thirdMutant = createMutant.copy(id = MutantId(2))
+    val file = FileUtil.getResource("scalaFiles/simpleFile.scala")
+    val mutatedFile = MutatedFile(file, "def foo = 4".parseDef, NonEmptyVector.of(mutant, secondMutant, thirdMutant))
+    val fileCollectorStub = new TestFileResolver(Seq.empty)
+    val reporterStub = ReporterStub()
+
+    // Each round of compile errors is blamed on one more mutant
+    val rollbacks = Iterator(
+      RollbackResult(
+        Vector(mutatedFile.copy(mutants = NonEmptyVector.of(mutant, secondMutant))),
+        Map(file -> Vector(thirdMutant.toMutantResult(MutantStatus.CompileError)))
+      ),
+      RollbackResult(
+        Vector(mutatedFile.copy(mutants = NonEmptyVector.of(mutant))),
+        Map(file -> Vector(secondMutant.toMutantResult(MutantStatus.CompileError)))
+      )
+    )
+    val rollbackHandler: RollbackHandler = (_, _) => rollbacks.next().asRight
+    // The second round's error only shows once the first round's are gone, like a macro that expands after type checking
+    val testRunner = TestRunnerStub.withCompilerErrors(
+      List(
+        NonEmptyList.one(CompilerErrMsg("first", "scalaFiles/simpleFile.scala", 123)),
+        NonEmptyList.one(CompilerErrMsg("second", "scalaFiles/simpleFile.scala", 124))
+      ),
+      mutant.toMutantResult(MutantStatus.Killed)
+    )
+
+    val sut = new MutantRunner(testRunner, fileCollectorStub, rollbackHandler, reporterStub)
+
+    sut(Vector(mutatedFile)).asserting { case RunResult(results, _, _) =>
+      val (path, resultForFile) = results.loneElement
+      assertEquals(path, file)
+      assertEquals(
+        resultForFile.sortBy(_.id).map(r => r.id -> r.status),
+        Vector("1" -> MutantStatus.CompileError, "2" -> MutantStatus.CompileError, "3" -> MutantStatus.Killed)
+      )
+    }
+  }
+
+  test("should stop when removing non-compiling mutants removes none") {
+    val file = FileUtil.getResource("scalaFiles/simpleFile.scala")
+    val mutatedFile = MutatedFile(file, "def foo = 4".parseDef, NonEmptyVector.one(createMutant))
+    val errors = NonEmptyList.one(CompilerErrMsg("in a file no mutant is in", "other/File.scala", 1))
+    // Errors in no mutated file: nothing to remove, and every run would fail the same way
+    val testRunner = TestRunnerStub.withCompilerErrors(List(errors, errors, errors))
+
+    val sut = new MutantRunner(
+      testRunner,
+      new TestFileResolver(Seq.empty),
+      RollbackHandlerStub.alwaysSuccessful(),
+      ReporterStub()
+    )
+
+    sut(Vector(mutatedFile)).intercept[UnableToFixCompilerErrorsException]
   }
 
   test("should use static temp dir if it was requested") {
